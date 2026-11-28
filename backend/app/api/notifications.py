@@ -10,6 +10,7 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.notification import NotificationPage, NotificationResponse
 from app.services.notification_service import visible_notifications
+from app.services.realtime import commit_events, inbox_event
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -41,7 +42,7 @@ def read_all(db: Session = Depends(get_db), user: User = Depends(get_current_use
     visible_notifications(db, user.id).filter(Notification.read_at.is_(None)).update(
         {Notification.read_at: datetime.now(timezone.utc)}, synchronize_session=False
     )
-    db.commit()
+    commit_events(db, inbox_event(user.id))
     return Response(status_code=204)
 
 
@@ -52,6 +53,6 @@ def read_notification(notification_id: uuid.UUID, db: Session = Depends(get_db),
     if entry is None:
         raise HTTPException(404, "Không tìm thấy thông báo")
     query.filter(Notification.read_at.is_(None)).update({Notification.read_at: datetime.now(timezone.utc)}, synchronize_session=False)
-    db.commit()
+    commit_events(db, inbox_event(user.id))
     db.refresh(entry)
     return notification_response(entry)

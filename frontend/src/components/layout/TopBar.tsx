@@ -6,6 +6,7 @@ import { NotificationMenu } from './NotificationMenu'
 import type { AppNotification } from '../../services/notificationApi'
 
 interface TopBarProps {
+  notificationVersion: number
   projectName: string
   showProjectActions?: boolean
   query: string
@@ -18,7 +19,7 @@ interface TopBarProps {
   onOpenNotification: (notification: AppNotification) => Promise<void>
 }
 
-export function TopBar({ projectName, showProjectActions = true, query, onQueryChange, onCreate, onMenu, onToggleTheme, onProfile, onLogout, onOpenNotification }: TopBarProps) {
+export function TopBar({ notificationVersion, projectName, showProjectActions = true, query, onQueryChange, onCreate, onMenu, onToggleTheme, onProfile, onLogout, onOpenNotification }: TopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false)
   const displayUser = getStoredUser()
   return (
@@ -32,7 +33,7 @@ export function TopBar({ projectName, showProjectActions = true, query, onQueryC
       </label>
       <div className="topbar__actions">
         <button className="icon-button" onClick={onToggleTheme} aria-label="Đổi giao diện"><Icon name="sun" /></button>
-        <NotificationMenu key={displayUser.id} onOpenTask={onOpenNotification} />
+        <NotificationMenu version={notificationVersion} key={displayUser.id} onOpenTask={onOpenNotification} />
         {showProjectActions && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />Tạo công việc</button>}
         <div className="account-menu"><button className="account-trigger" onClick={() => setAccountOpen((value) => !value)}><Avatar user={displayUser} size={34} /><span>{displayUser.name}</span><Icon name="chevron" size={14} /></button>{accountOpen && <div className="account-popover">
           <header><Avatar user={displayUser} size={45} /><div><strong>{displayUser.name}</strong><small>{displayUser.email}</small><i>THÀNH VIÊN</i></div></header>

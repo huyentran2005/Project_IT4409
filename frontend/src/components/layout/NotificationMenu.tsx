@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { notificationApi, type AppNotification, type NotificationPage } from '../../services/notificationApi'
 import { Icon } from '../ui/Icon'
 
-export function NotificationMenu({ onOpenTask }: { onOpenTask: (notification: AppNotification) => Promise<void> }) {
+export function NotificationMenu({ version, onOpenTask }: { version: number; onOpenTask: (notification: AppNotification) => Promise<void> }) {
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(0)
   const [result, setResult] = useState<{ page: number; data: NotificationPage } | null>(null)
@@ -33,15 +33,13 @@ export function NotificationMenu({ onOpenTask }: { onOpenTask: (notification: Ap
     mounted.current = true
     void load()
     const refresh = () => { if (!document.hidden) void load() }
-    const timer = window.setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
     return () => {
       mounted.current = false
       requestId.current += 1
-      window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
     }
-  }, [load])
+  }, [load, version])
 
   useEffect(() => {
     if (!open) return

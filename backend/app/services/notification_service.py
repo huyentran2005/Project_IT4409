@@ -9,6 +9,7 @@ from app.models.project_member import ProjectMember
 from app.models.project_role import Permission, ProjectRole, ProjectRolePermission
 from app.models.task import Task
 from app.models.user import User
+from app.services.realtime import inbox_event
 
 
 def viewable_projects(user_id):
@@ -40,7 +41,7 @@ def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict 
                 recipients.add(uuid.UUID(str(value)))
     recipients.discard(actor.id)
     if not recipients:
-        return
+        return []
     users = db.query(User).filter(
         User.id.in_(recipients), User.is_active.is_(True), User.deleted_at.is_(None),
         exists(viewable_projects(User.id).where(ProjectMember.project_id == task.project_id)),
@@ -74,3 +75,4 @@ def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict 
             payload={"taskId": str(task.id), "taskKey": key, "taskTitle": task.title,
                      "projectName": task.project.name, "taskDeleted": event == "task_deleted"},
         ))
+    return [inbox_event(user.id) for user in users]

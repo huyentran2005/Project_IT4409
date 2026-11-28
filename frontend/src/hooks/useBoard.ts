@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { projectApi } from '../services/projectApi'
+import { ApiError } from '../services/apiClient'
+import { connectRealtime } from '../services/realtime'
 import { taskApi } from '../services/taskApi'
 import { getTaskAssignees, type BoardData, type BoardFilter, type CreateProjectInput, type CreateTaskInput, type ProjectSummary, type Task, type TaskComment, type TaskPropertiesUpdate, type TaskStatus, type TimesheetEntry, type TimesheetInput, type UserSummary } from '../types/task'
 import { getStoredUser } from '../utils/session'
@@ -22,6 +24,17 @@ const emptyBoard: BoardData = {
   ],
 }
 
+function withComment(task: Task, comment: TaskComment): Task {
+  if (task.commentItems.some((item) => item.id === comment.id)) return task
+  const commentItems = [...task.commentItems, comment].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  return { ...task, commentItems, comments: commentItems.length }
+}
+
+function withoutComment(task: Task, id: string): Task {
+  const commentItems = task.commentItems.filter((item) => item.id !== id)
+  return { ...task, commentItems, comments: commentItems.length }
+}
+
 function getActiveUser(): UserSummary {
   return getStoredUser()
 }
@@ -31,6 +44,8 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [allTasks, setAllTasks] = useState<Task[]>([])
   const boardCache = useRef<Record<string, BoardData>>({})
+  const refreshActiveBoard = useRef<(id?: string) => void>(() => {})
+  const [notificationVersion, setNotificationVersion] = useState(0)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<BoardFilter>('all')
   const [loading, setLoading] = useState(true)
@@ -102,29 +117,73 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     }
   }
 
-  const refresh = useCallback(async () => {
-    try {
-      const latest = await taskApi.getBoard(board.project.id)
-      setBoard((current) => ({
-        ...current,
-        project: { ...current.project, progress: latest.project.progress },
-        columns: latest.columns.length > 0 ? latest.columns : current.columns,
-      }))
-    } catch {
-      // Keep the current board if the refresh fails.
-    }
-  }, [board.project.id])
+  const updateTask = useCallback((taskId: string, updater: (task: Task) => Task) => {
+    setAllTasks((items) => items.map((task) => task.id === taskId ? updater(task) : task))
+    setBoard((current) => ({ ...current, columns: current.columns.map((column) => ({ ...column, tasks: column.tasks.map((task) => task.id === taskId ? updater(task) : task) })) }))
+  }, [])
 
-  const syncWithServer = (request: Promise<unknown>) => {
-    request.then(() => refresh()).catch((err) => {
-      alert(err instanceof Error ? err.message : 'Không thể lưu thay đổi.')
-      void refresh()
+  const activeProject = board.project.id === 'p-01' ? null : board.project.id || null
+  useEffect(() => {
+    if (!authenticated) return
+    let active = true
+    let fetching = false
+    let dirty = false
+    let retry: number | undefined
+
+    async function refreshBoard() {
+      if (!activeProject || !active) return
+      dirty = true
+      if (fetching) return
+      fetching = true
+      window.clearTimeout(retry)
+      try {
+        while (dirty && active) {
+          dirty = false
+          const latest = await taskApi.getBoard(activeProject)
+          if (!active || dirty) continue
+          boardCache.current[activeProject] = latest
+          setBoard((current) => current.project.id === activeProject ? latest : current)
+          setProjects((items) => items.map((item) => item.id === activeProject ? latest.project : item))
+          const projectTasks = latest.columns.flatMap((column) => column.tasks)
+          setAllTasks((items) => [...items.filter((item) => item.projectId !== activeProject), ...projectTasks])
+        }
+      } catch (error) {
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return
+        if (active) retry = window.setTimeout(refreshBoard, 5000)
+      } finally {
+        fetching = false
+      }
+    }
+
+    refreshActiveBoard.current = (id) => { if (id === activeProject) void refreshBoard() }
+    window.addEventListener('focus', refreshBoard)
+    const disconnect = connectRealtime(activeProject, (event) => {
+      if (event.type === 'ready' || event.type === 'notifications.changed') {
+        setNotificationVersion((value) => value + 1)
+        if (event.type === 'ready') void refreshBoard()
+        return
+      }
+      if (event.projectId !== activeProject) return
+      if (event.type === 'board.changed') {
+        void refreshBoard()
+      } else {
+        // A snapshot started before this comment may still be in flight.
+        dirty = fetching
+        updateTask(event.taskId, (task) => event.type === 'comment.added'
+          ? withComment(task, event.comment) : withoutComment(task, event.commentId))
+      }
     })
-  }
+    return () => {
+      active = false
+      window.clearTimeout(retry)
+      refreshActiveBoard.current = () => {}
+      window.removeEventListener('focus', refreshBoard)
+      disconnect()
+    }
+  }, [activeProject, authenticated, updateTask])
 
   const moveTask = (taskId: string, nextStatus: TaskStatus, reviewer?: UserSummary, properties?: TaskPropertiesUpdate) => {
-    const previousBoard = board
-    const previousAllTasks = allTasks
+    const original = board.columns.flatMap((column) => column.tasks).find((task) => task.id === taskId)
     setBoard((current) => {
       const moved = current.columns.flatMap((column) => column.tasks).find((item) => item.id === taskId)
       if (!moved || moved.status === nextStatus) return current
@@ -162,25 +221,40 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     })
     return taskApi.moveTask(taskId, nextStatus, 0, reviewer?.id, properties)
       .then((saved) => {
-        setBoard((current) => ({
-          ...withCalculatedProgress({
-            ...current,
-            columns: current.columns.map((column) => ({
-              ...column,
-              tasks: column.id === saved.status
-                ? [saved, ...column.tasks.filter((task) => task.id !== taskId)]
-                : column.tasks.filter((task) => task.id !== taskId),
-            })),
-          }),
+        setBoard((current) => current.project.id !== saved.projectId ? current : withCalculatedProgress({
+          ...current,
+          columns: current.columns.map((column) => ({
+            ...column,
+            tasks: column.id === saved.status
+              ? [saved, ...column.tasks.filter((task) => task.id !== taskId)]
+              : column.tasks.filter((task) => task.id !== taskId),
+          })),
         }))
         setAllTasks((items) => items.map((task) => task.id === taskId ? saved : task))
         return saved
       })
       .catch((err) => {
-        setBoard(previousBoard)
-        setAllTasks(previousAllTasks)
+        if (original) {
+          const restore = (task: Task) => ({
+            ...original, comments: task.comments, commentItems: task.commentItems, timesheets: task.timesheets,
+          })
+          setAllTasks((items) => items.map((item) => item.id === original.id && item.status === nextStatus ? restore(item) : item))
+          setBoard((current) => {
+            const moved = current.columns.flatMap((column) => column.tasks).find((task) => task.id === taskId)
+            if (current.project.id !== board.project.id || moved?.status !== nextStatus) return current
+            return withCalculatedProgress({
+              ...current,
+              columns: current.columns.map((column) => ({
+                ...column, tasks: column.id === original.status
+                  ? [...column.tasks, restore(moved)]
+                  : column.tasks.filter((item) => item.id !== taskId),
+              })),
+            })
+          })
+        }
         throw err
       })
+      .finally(() => refreshActiveBoard.current(board.project.id))
   }
 
   const loadProject = async (nextProjectId: string) => {
@@ -229,11 +303,14 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
 
   const addTask = async (input: CreateTaskInput) => {
     const created = await taskApi.createTask(board.project.id, { ...input, status: input.status ?? 'backlog' })
-    setAllTasks((items) => [created, ...items])
-    setBoard((current) => withCalculatedProgress({
-      ...current,
-      columns: current.columns.map((column) => column.id === created.status ? { ...column, tasks: [created, ...column.tasks] } : column),
-    }))
+    setAllTasks((items) => items.some((item) => item.id === created.id) ? items : [created, ...items])
+    setBoard((current) => {
+      if (current.project.id !== created.projectId || current.columns.some((col) => col.tasks.some((item) => item.id === created.id))) return current
+      return withCalculatedProgress({
+        ...current,
+        columns: current.columns.map((column) => column.id === created.status ? { ...column, tasks: [created, ...column.tasks] } : column),
+      })
+    })
   }
 
   const deleteTask = async (taskId: string) => {
@@ -261,14 +338,9 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     }))
   }, [])
 
-  const updateTask = (taskId: string, updater: (task: Task) => Task) => {
-    setAllTasks((items) => items.map((task) => task.id === taskId ? updater(task) : task))
-    setBoard((current) => ({ ...current, columns: current.columns.map((column) => ({ ...column, tasks: column.tasks.map((task) => task.id === taskId ? updater(task) : task) })) }))
-  }
-
   const logTime = async (taskId: string, input: TimesheetInput): Promise<TimesheetEntry> => {
     const entry = await taskApi.logTime(taskId, input)
-    updateTask(taskId, (task) => ({ ...task, timesheets: [entry, ...task.timesheets] }))
+    updateTask(taskId, (task) => ({ ...task, timesheets: [entry, ...task.timesheets.filter((item) => item.id !== entry.id)] }))
     return entry
   }
   const removeTimesheet = async (taskId: string, entryId: string) => {
@@ -277,37 +349,23 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
   }
   const addComment = async (taskId: string, body: string): Promise<TaskComment> => {
     const comment = await taskApi.addComment(taskId, body)
-    updateTask(taskId, (task) => ({ ...task, comments: task.comments + 1, commentItems: [...task.commentItems, comment] }))
+    updateTask(taskId, (task) => withComment(task, comment))
     return comment
   }
   const removeComment = async (taskId: string, commentId: string) => {
     await taskApi.deleteComment(commentId)
-    updateTask(taskId, (task) => ({ ...task, comments: Math.max(task.comments - 1, 0), commentItems: task.commentItems.filter((comment) => comment.id !== commentId) }))
+    updateTask(taskId, (task) => withoutComment(task, commentId))
   }
   const updateReviewer = async (taskId: string, reviewer: UserSummary) => {
-    updateTask(taskId, (task) => ({ ...task, reviewer }))
     const saved = await taskApi.setReviewer(taskId, reviewer.id)
-    updateTask(taskId, (task) => task.id === saved.id ? saved : task)
+    updateTask(taskId, (task) => ({ ...saved, comments: task.comments, commentItems: task.commentItems, timesheets: task.timesheets }))
+    refreshActiveBoard.current(saved.projectId)
     return saved
   }
   const updateProperties = async (taskId: string, properties: TaskPropertiesUpdate) => {
-    setBoard((current) => {
-      const assignees = current.project.members.filter((member) => properties.assigneeIds.includes(member.id))
-      const applyProps = (task: Task): Task => ({
-        ...task,
-        description: properties.description,
-        priority: properties.priority,
-        assignees,
-        startDate: properties.startDate,
-        endDate: properties.endDate,
-        overdueReason: properties.overdueReason || undefined,
-        acceptanceResult: properties.acceptanceResult || undefined,
-      })
-      setAllTasks((items) => items.map((task) => task.id === taskId ? applyProps(task) : task))
-      return { ...current, columns: current.columns.map((column) => ({ ...column, tasks: column.tasks.map((task) => task.id === taskId ? applyProps(task) : task) })) }
-    })
     const saved = await taskApi.updateProperties(taskId, properties)
-    updateTask(taskId, (task) => task.id === saved.id ? saved : task)
+    updateTask(taskId, (task) => ({ ...saved, comments: task.comments, commentItems: task.commentItems, timesheets: task.timesheets }))
+    refreshActiveBoard.current(saved.projectId)
     return saved
   }
   const activeUserId = getActiveUser().id
@@ -327,5 +385,5 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     }))
   }, [activeUserId, board.columns, filter, query])
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, refresh }
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
 }

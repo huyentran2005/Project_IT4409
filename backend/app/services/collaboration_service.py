@@ -26,6 +26,7 @@ from app.schemas.task import TaskCommentSchema, TimesheetEntrySchema
 from app.schemas.user import user_to_summary
 from app.services.auth_service import sanitize_ip
 from app.services.notification_service import notify_task
+from app.services.realtime import commit_events, project_event
 from app.services.task_service import TaskServiceError, check_task_manage_permission
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -206,8 +207,8 @@ def create_time_entry(
         changes={"taskKey": key, "minutes": minutes, "isOvertime": payload.isOvertime},
         ip=client_ip,
     )
-    notify_task(db, task, user, "task_time_logged")
-    db.commit()
+    inboxes = notify_task(db, task, user, "task_time_logged")
+    commit_events(db, *inboxes)
     db.refresh(entry)
     return _entry_schema(entry, user, task, project)
 
@@ -327,6 +328,7 @@ def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: Comm
             raise TaskServiceError("bad_request", "Bình luận được trả lời không tồn tại.")
     comment = Comment(task_id=task.id, author_id=user.id, parent_id=payload.parentId, body=payload.body)
     db.add(comment)
+    db.flush()
     _log(
         db,
         project_id=task.project_id,
@@ -338,8 +340,8 @@ def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: Comm
         changes={"comment": {"old": None, "new": {"id": str(comment.id), "body": comment.body}}},
         ip=None,
     )
-    notify_task(db, task, user, "task_comment")
-    db.commit()
+    inboxes = notify_task(db, task, user, "task_comment")
+    commit_events(db, project_event(task, "comment.added", comment=_comment_schema(comment, user).model_dump()), *inboxes)
     db.refresh(comment)
     return _comment_schema(comment, user)
 
@@ -353,4 +355,4 @@ def delete_comment(db: Session, *, comment_id: uuid.UUID, user: User) -> None:
     if comment.author_id != user.id and project.owner_id != user.id:
         raise TaskServiceError("forbidden", "Chỉ tác giả hoặc chủ dự án mới được xóa bình luận.")
     comment.deleted_at = datetime.now(timezone.utc)
-    db.commit()
+    commit_events(db, project_event(task, "comment.deleted", commentId=str(comment.id)))

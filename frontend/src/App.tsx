@@ -23,8 +23,12 @@ import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus
 
 function App() {
   const [authenticated, setAuthenticated] = useState(() => localStorage.getItem('taskflow-authenticated') === 'true')
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties } = useBoard('p-01', authenticated)
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const selectedTask = selectedTaskId
+    ? board.columns.flatMap((column) => column.tasks).find((task) => task.id === selectedTaskId)
+      ?? allTasks.find((task) => task.id === selectedTaskId && task.projectId !== board.project.id)
+    : undefined
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
   const [pendingTaskMove, setPendingTaskMove] = useState<{ taskId: string; status: TaskStatus } | null>(null)
   const [creating, setCreating] = useState(false)
@@ -145,8 +149,7 @@ function App() {
 
   const saveSelectedTask = async (save: () => Promise<Task>) => {
     try {
-      const saved = await save()
-      setSelectedTask((current) => current?.id === saved.id ? saved : current)
+      await save()
       return true
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Không thể lưu công việc. Vui lòng thử lại.')
@@ -171,7 +174,7 @@ function App() {
     const needsReviewer = status === 'review' && !task.reviewer
     const needsOverdueReason = isTaskOverdue(task) && !task.overdueReason?.trim()
     if (needsReviewer || needsOverdueReason) {
-      setSelectedTask(task)
+      setSelectedTaskId(task.id)
       setPendingTaskMove({ taskId: task.id, status })
       return
     }
@@ -216,21 +219,20 @@ function App() {
     setFilter('all')
     setActiveSection('Dự án')
     setPendingTaskMove(null)
-    setSelectedTask(task)
+    setSelectedTaskId(task.id)
   }
   const openTask = (task: Task) => {
     if (task.projectId && task.projectId !== board.project.id) {
       selectProject(task.projectId)
     }
     setPendingTaskMove(null)
-    setSelectedTask(task)
+    setSelectedTaskId(task.id)
   }
   const logSelectedTime = async (input: TimesheetInput): Promise<boolean> => {
     if (!selectedTask) return false
     const taskId = selectedTask.id
     try {
-      const entry = await logTime(taskId, input)
-      setSelectedTask((current) => current && current.id === taskId ? { ...current, timesheets: [entry, ...current.timesheets] } : current)
+      await logTime(taskId, input)
       setTimesheetVersion((value) => value + 1)
       return true
     } catch (error) { alert(error instanceof Error ? error.message : 'Không thể ghi giờ.'); return false }
@@ -240,7 +242,6 @@ function App() {
     const taskId = selectedTask.id
     try {
       await removeTimesheet(taskId, entryId)
-      setSelectedTask((current) => current && current.id === taskId ? { ...current, timesheets: current.timesheets.filter((entry) => entry.id !== entryId) } : current)
       setTimesheetVersion((value) => value + 1)
       return true
     } catch (error) { alert(error instanceof Error ? error.message : 'Không thể xóa bản ghi.'); return false }
@@ -249,8 +250,7 @@ function App() {
     if (!selectedTask) return false
     const taskId = selectedTask.id
     try {
-      const comment = await addComment(taskId, body)
-      setSelectedTask((current) => current && current.id === taskId ? { ...current, comments: current.comments + 1, commentItems: [...current.commentItems, comment] } : current)
+      await addComment(taskId, body)
       return true
     } catch (error) { alert(error instanceof Error ? error.message : 'Không thể gửi bình luận.'); return false }
   }
@@ -259,13 +259,11 @@ function App() {
     const taskId = selectedTask.id
     try {
       await removeComment(taskId, commentId)
-      setSelectedTask((current) => current && current.id === taskId ? { ...current, comments: Math.max(current.comments - 1, 0), commentItems: current.commentItems.filter((comment) => comment.id !== commentId) } : current)
       return true
     } catch (error) { alert(error instanceof Error ? error.message : 'Không thể xóa bình luận.'); return false }
   }
   const logTimeForTask = async (taskId: string, input: TimesheetInput) => {
-    const entry = await logTime(taskId, input)
-    setSelectedTask((current) => current && current.id === taskId ? { ...current, timesheets: [entry, ...current.timesheets] } : current)
+    await logTime(taskId, input)
     setTimesheetVersion((value) => value + 1)
   }
   const requestDeleteTask = (taskId: string) => {
@@ -278,7 +276,7 @@ function App() {
     deleteTask(deletingTask.id)
     if (selectedTask?.id === deletingTask.id) {
       setPendingTaskMove(null)
-      setSelectedTask(null)
+      setSelectedTaskId(null)
     }
     setDeletingTask(null)
   }
@@ -290,7 +288,7 @@ function App() {
     <div className={`app${dark ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onCreateProject={() => setCreatingProject(true)} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
-        <TopBar projectName={activeSection === 'Hồ sơ' ? 'Hồ sơ cá nhân' : board.project.name} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => setDark((value) => !value)} onProfile={() => setActiveSection('Hồ sơ')} onLogout={logout} onOpenNotification={openNotification} />
+        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? 'Hồ sơ cá nhân' : board.project.name} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => setDark((value) => !value)} onProfile={() => setActiveSection('Hồ sơ')} onLogout={logout} onOpenNotification={openNotification} />
         {loading && <div className="loading-state">Đang tải dữ liệu...</div>}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} onOpenTask={openTask} />}
@@ -298,7 +296,7 @@ function App() {
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>
-      {selectedTask && <TaskDrawer key={selectedTask.id} task={selectedTask} members={board.project.members} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={() => { setSelectedTask(null); setPendingTaskMove(null) }} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
+      {selectedTask && <TaskDrawer key={selectedTask.id} task={selectedTask} members={board.project.members} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={() => { setSelectedTaskId(null); setPendingTaskMove(null) }} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
       {deletingTask && <DeleteTaskModal task={deletingTask} onClose={() => setDeletingTask(null)} onConfirm={confirmDeleteTask} />}
       {creating && <CreateTaskModal projectName={board.project.name} members={board.project.members} initialStatus={creatingStatus} onClose={() => setCreating(false)} onCreate={addTask} />}
       {creatingProject && <CreateProjectModal onClose={() => setCreatingProject(false)} onCreate={async (input) => { await createProject(input); setActiveSection('Dự án') }} />}
