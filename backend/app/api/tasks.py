@@ -1,5 +1,5 @@
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
@@ -45,6 +45,7 @@ def _raise_http_error(exc: TaskServiceError) -> None:
     response_model=list[TaskResponse],
 )
 def read_all_user_tasks(
+    search: str | None = Query(default=None, max_length=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -58,7 +59,12 @@ def read_all_user_tasks(
         - 200 OK: Danh sách list[TaskResponse] của toàn bộ công việc trên tất cả dự án để thống kê tổng hợp.
         - 401 Unauthorized: Chưa đăng nhập hoặc token hết hạn.
     """
-    return list_all_user_tasks(db, current_user=current_user)
+    return list_all_user_tasks(
+        db,
+        current_user=current_user,
+        search=search,
+        limit=10 if search and search.strip() else None,
+    )
 
 
 @router.get(

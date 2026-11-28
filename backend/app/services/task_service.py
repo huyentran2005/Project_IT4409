@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
-from sqlalchemy import func, update
+from sqlalchemy import String, cast, func, or_, update
 from sqlalchemy.orm import Session, joinedload
 from app.models.user import User
 from app.models.project import Project, Status
@@ -282,6 +282,8 @@ def list_all_user_tasks(
     db: Session,
     *,
     current_user: User,
+    search: str | None = None,
+    limit: int | None = None,
 ) -> list[TaskResponse]:
     """
     Lấy toàn bộ danh sách công việc (chưa xóa) thuộc tất cả các dự án mà người dùng hiện tại tham gia.
@@ -293,7 +295,7 @@ def list_all_user_tasks(
     Output (Đầu ra):
         - list[TaskResponse]: Danh sách toàn bộ công việc chưa xóa trên tất cả dự án của người dùng.
     """
-    tasks = (
+    query = (
         db.query(Task)
         .join(Project, Project.id == Task.project_id)
         .join(
@@ -311,9 +313,16 @@ def list_all_user_tasks(
             Project.deleted_at.is_(None),
             Task.deleted_at.is_(None),
         )
-        .order_by(Task.created_at.desc())
-        .all()
     )
+    normalized_search = (search or '').strip()
+    if normalized_search:
+        pattern = f'%{normalized_search}%'
+        task_code = cast(Project.key + '-' + cast(Task.number, String), String)
+        query = query.filter(or_(task_code.ilike(pattern), Task.title.ilike(pattern)))
+    query = query.order_by(Task.created_at.desc())
+    if limit:
+        query = query.limit(limit)
+    tasks = query.all()
     return [task_to_response(t) for t in tasks]
 
 

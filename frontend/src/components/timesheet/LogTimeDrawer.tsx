@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Task, TimesheetInput } from '../../types/task'
 import { Icon } from '../ui/Icon'
+import { useDrawerResize } from '../../hooks/useDrawerResize'
 
 const todayKey = () => {
   const now = new Date()
@@ -16,6 +17,7 @@ interface LogTimeDrawerProps {
 
 /** Form "Thêm bản ghi timesheet": chọn task, ngày, số giờ, OT, ghi chú. */
 export function LogTimeDrawer({ tasks, defaultTaskId, onClose, onSubmit }: LogTimeDrawerProps) {
+  const { width, startResize } = useDrawerResize(560)
   const [taskId, setTaskId] = useState(defaultTaskId ?? '')
   const [date, setDate] = useState(todayKey)
   const [hours, setHours] = useState('')
@@ -45,7 +47,8 @@ export function LogTimeDrawer({ tasks, defaultTaskId, onClose, onSubmit }: LogTi
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label="Đóng" />
-      <aside className="timelog-drawer" aria-label="Thêm bản ghi timesheet">
+      <aside className="timelog-drawer" style={{ width: `min(${width}px, 100vw)` }} aria-label="Thêm bản ghi timesheet">
+        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
         <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button><h2>Thêm bản ghi timesheet</h2></header>
         <form className="timelog-form" onSubmit={submit}>
           <label>Ghi giờ cho <b>*</b>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 
 import './styles/index.css'
 import { AppSidebar } from './components/layout/AppSidebar'
@@ -24,6 +24,7 @@ import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus
 function App() {
   const [authenticated, setAuthenticated] = useState(() => localStorage.getItem('taskflow-authenticated') === 'true')
   const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties } = useBoard('p-01', authenticated)
+  const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
   const [pendingTaskMove, setPendingTaskMove] = useState<{ taskId: string; status: TaskStatus } | null>(null)
@@ -225,6 +226,17 @@ function App() {
     setPendingTaskMove(null)
     setSelectedTask(task)
   }
+  const searchTasks = useCallback(async (value: string) => {
+    if (!value.trim()) {
+      setSearchResults([])
+      return
+    }
+    try {
+      setSearchResults(await taskApi.getAllTasks(value))
+    } catch {
+      setSearchResults([])
+    }
+  }, [])
   const logSelectedTime = async (input: TimesheetInput): Promise<boolean> => {
     if (!selectedTask) return false
     const taskId = selectedTask.id
@@ -290,7 +302,7 @@ function App() {
     <div className={`app${dark ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onCreateProject={() => setCreatingProject(true)} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
-        <TopBar projectName={activeSection === 'Hồ sơ' ? 'Hồ sơ cá nhân' : board.project.name} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => setDark((value) => !value)} onProfile={() => setActiveSection('Hồ sơ')} onLogout={logout} onOpenNotification={openNotification} />
+        <TopBar projectName={activeSection === 'Hồ sơ' ? 'Hồ sơ cá nhân' : board.project.name} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => setDark((value) => !value)} onProfile={() => setActiveSection('Hồ sơ')} onLogout={logout} onOpenNotification={openNotification} />
         {loading && <div className="loading-state">Đang tải dữ liệu...</div>}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} onOpenTask={openTask} />}

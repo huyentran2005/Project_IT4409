@@ -2,8 +2,9 @@ import type { BoardData, CreateTaskInput, Task, TaskComment, TaskPropertiesUpdat
 import { apiRequest } from './apiClient'
 
 export const taskApi = {
-  getAllTasks() {
-    return apiRequest<Task[]>('/api/tasks')
+  getAllTasks(search?: string) {
+    const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
+    return apiRequest<Task[]>(`/api/tasks${query}`)
   },
   getTask(taskId: string) {
     return apiRequest<Task>(`/api/tasks/${taskId}`)

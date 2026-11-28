@@ -115,13 +115,6 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     }
   }, [board.project.id])
 
-  const syncWithServer = (request: Promise<unknown>) => {
-    request.then(() => refresh()).catch((err) => {
-      alert(err instanceof Error ? err.message : 'Không thể lưu thay đổi.')
-      void refresh()
-    })
-  }
-
   const moveTask = (taskId: string, nextStatus: TaskStatus, reviewer?: UserSummary, properties?: TaskPropertiesUpdate) => {
     const previousBoard = board
     const previousAllTasks = allTasks

@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon'
 import { ReviewerPicker } from './ReviewerPicker'
 import { AssigneePicker } from './AssigneePicker'
 import { getStoredUser } from '../../utils/session'
+import { useDrawerResize } from '../../hooks/useDrawerResize'
 
 const statusOptions: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Cần làm' },
@@ -35,6 +36,7 @@ interface TaskDrawerProps {
 
 export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
   const currentUser = getStoredUser()
+  const { width, startResize } = useDrawerResize(490)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const saveAction = async (action: () => Promise<boolean>) => {
@@ -135,7 +137,8 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label="Đóng chi tiết" />
-      <aside className="task-drawer" aria-label="Chi tiết công việc">
+      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)` }} aria-label="Chi tiết công việc">
+        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
         <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions"><div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label="Tùy chọn công việc" aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />Xóa công việc</button></div>}</div><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button></div></div>
         <fieldset className="drawer-content" disabled={saving} style={{ border: 0, margin: 0, minWidth: 0 }}>
           {saving && <p role="status">Đang lưu...</p>}
