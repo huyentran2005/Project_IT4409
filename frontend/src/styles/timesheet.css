@@ -8,12 +8,15 @@
 .time-log-form .time-overtime input { width: auto; height: auto; margin: 0; }
 
 .timesheet-tabs { display: flex; gap: 22px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
-.timesheet-tabs button { padding: 10px 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.timesheet-tabs button { padding: 10px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; transition: color .15s ease, background .15s ease, border-color .15s ease; }
 .timesheet-tabs button.active { border-color: #2f6fa7; color: #2f6fa7; }
+.timesheet-tabs button:hover:not(.active) { background: var(--surface-subtle); color: var(--text); }
+.timesheet-tabs button:focus-visible,.timesheet-range button:focus-visible,.timesheet-ot-toggle:focus-visible,.text-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 22%, transparent); outline-offset: 2px; }
 .timesheet-filters { margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .timesheet-range { display: flex; padding: 3px; border-radius: 10px; background: var(--surface-subtle); }
-.timesheet-range button { padding: 7px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.timesheet-range button { padding: 7px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
 .timesheet-range button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+.timesheet-range button:hover:not(.active) { color: var(--text); background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .timesheet-date input { height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); }
 .timesheet-date span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .timesheet-ot-toggle { height: 38px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
@@ -63,7 +66,8 @@
 .timelog-ot small { color: var(--muted); }
 .timelog-hint { margin: 0; color: var(--muted); font-size: 13px; }
 .timelog-form__actions { margin-top: auto; padding-top: 14px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; border-top: 1px solid var(--border); }
-.text-button { border: 0; background: none; color: var(--text); font-weight: 600; cursor: pointer; }
+.text-button { border: 0; background: none; color: var(--text); font-weight: 600; cursor: pointer; transition: color .15s ease; }
+.text-button:hover { color: var(--primary); }
 
 .timesheet-page .dashboard-heading { align-items: center; }
 .timesheet-page .dashboard-heading > button.primary-button { min-height: 42px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 11px; background: linear-gradient(135deg, #6868ed, #5354d7); box-shadow: 0 5px 12px rgb(91 92 226 / 22%); color: #fff; font: inherit; font-size: 15px; font-weight: 650; transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
