@@ -24,6 +24,7 @@ from app.schemas.user import user_to_summary
 from app.services.auth_service import sanitize_ip
 from app.services.task_stats import load_task_stats
 from app.services.notification_service import notify_task
+from app.services.realtime import commit_events, project_event
 
 
 class TaskServiceError(Exception):
@@ -522,9 +523,8 @@ def create_task(
     )
     db.add(log_entry)
 
-    notify_task(db, task, current_user, "task_created")
-
-    db.commit()
+    inboxes = notify_task(db, task, current_user, "task_created")
+    commit_events(db, project_event(task), *inboxes)
     db.refresh(task)
 
     return task_to_response(
@@ -586,9 +586,8 @@ def delete_task(
     )
     db.add(log_entry)
 
-    notify_task(db, task, current_user, "task_deleted")
-
-    db.commit()
+    inboxes = notify_task(db, task, current_user, "task_deleted")
+    commit_events(db, project_event(task), *inboxes)
 
 
 def _compute_end_task_position(
@@ -831,7 +830,7 @@ def move_task(
     )
     db.add(log_entry)
 
-    db.commit()
+    commit_events(db, project_event(task))
     db.refresh(task)
 
     return task_to_response(
@@ -902,7 +901,7 @@ def set_task_reviewer(
         )
     )
 
-    db.commit()
+    commit_events(db, project_event(task))
     db.refresh(task)
     return task_to_response(task, project_key=project.key)
 
@@ -989,6 +988,6 @@ def update_task_properties(
         )
     )
 
-    db.commit()
+    commit_events(db, project_event(task))
     db.refresh(task)
     return task_to_response(task, project_key=project.key)

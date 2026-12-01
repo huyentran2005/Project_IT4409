@@ -96,14 +96,17 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
     const pattern = new RegExp(`(@(?:${names.map(escapeRegExp).join('|')}))`, 'g')
     return body.split(pattern).map((part, index) => index % 2 === 1 ? <span className="mention" key={index}>{part}</span> : part)
   }
-  const [description, setDescription] = useState(task.description)
-  const [priority, setPriority] = useState<TaskPriority>(task.priority)
-  const [assigneeIds, setAssigneeIds] = useState(() => getTaskAssignees(task).map((member) => member.id))
-  const [startDate, setStartDate] = useState(task.startDate)
-  const [taskEndDate, setTaskEndDate] = useState(task.endDate)
-  const [overdueReason, setOverdueReason] = useState(task.overdueReason ?? '')
-  const [acceptanceResult, setAcceptanceResult] = useState(task.acceptanceResult ?? '')
-  const totalMinutes = task.loggedMinutes
+  const [draft, setDraft] = useState<Partial<TaskPropertiesUpdate>>({})
+  const changeField = <K extends keyof TaskPropertiesUpdate>(field: K, value: TaskPropertiesUpdate[K]) =>
+    setDraft((current) => ({ ...current, [field]: value }))
+  const description = draft.description ?? task.description
+  const priority = draft.priority ?? task.priority
+  const assigneeIds = draft.assigneeIds ?? getTaskAssignees(task).map((member) => member.id)
+  const startDate = draft.startDate ?? task.startDate
+  const taskEndDate = draft.endDate ?? task.endDate
+  const overdueReason = draft.overdueReason ?? task.overdueReason ?? ''
+  const acceptanceResult = draft.acceptanceResult ?? task.acceptanceResult ?? ''
+  const totalMinutes = task.timesheets.reduce((sum, entry) => sum + entry.minutes, 0)
   const overdueReference = task.completedAt ? new Date(task.completedAt) : new Date()
   const isOverdue = overdueReference > new Date(`${taskEndDate}T23:59:59`)
   const originalAssigneeIds = getTaskAssignees(task).map((member) => member.id)
@@ -123,9 +126,7 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
     }
     if (!properties.description || !properties.startDate || properties.endDate < properties.startDate) return
     if (!await saveAction(() => onUpdateProperties(properties))) return
-    setDescription(properties.description)
-    setOverdueReason(properties.overdueReason)
-    setAcceptanceResult(properties.acceptanceResult)
+    setDraft({})
   }
   const deleteTask = () => {
     setMenuOpen(false)
@@ -186,15 +187,15 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
           <span className={`task-type task-type--${task.type}`}>{task.type.toUpperCase()}</span>
           <h2>{task.title}</h2>
           <div className="detail-grid">
-            <span>Mô tả</span><textarea className="task-property-input" required value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Nhập mô tả công việc..." />
+            <span>Mô tả</span><textarea className="task-property-input" required value={description} onChange={(event) => changeField('description', event.target.value)} placeholder="Nhập mô tả công việc..." />
             <span>Trạng thái</span><select value={task.status} onChange={(event) => { const status = event.target.value as TaskStatus; void saveAction(() => onMove(status)) }}>{statusOptions.map((status) => <option value={status.id} key={status.id}>{status.label}</option>)}</select>
-            <span>Người thực hiện</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={setAssigneeIds} />
+            <span>Người thực hiện</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={(ids) => changeField('assigneeIds', ids)} />
             {(task.status === 'review' || reviewRequested || task.reviewer) && <><span>Người duyệt</span><ReviewerPicker members={members} reviewer={task.reviewer} required={reviewRequested || task.status === 'review'} onChange={(reviewer) => { void saveAction(() => onReviewerChange(reviewer)) }} /></>}
-            <span>Ưu tiên</span><select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}><option value="urgent">Khẩn cấp</option><option value="high">Cao</option><option value="medium">Trung bình</option><option value="low">Thấp</option></select>
+            <span>Ưu tiên</span><select value={priority} onChange={(event) => changeField('priority', event.target.value as TaskPriority)}><option value="urgent">Khẩn cấp</option><option value="high">Cao</option><option value="medium">Trung bình</option><option value="low">Thấp</option></select>
             <span>Thời gian đã log</span><strong>{formatDuration(totalMinutes)}</strong>
-            <span>Ngày bắt đầu</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => setStartDate(event.target.value)} /><span>Ngày kết thúc</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => setTaskEndDate(event.target.value)} />
-            {isOverdue && <><span className="detail-label--overdue">Lý do quá hạn</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => setOverdueReason(event.target.value)} placeholder="Nhập nguyên nhân công việc hoàn thành trễ..." />{overdueReasonRequired && !overdueReason.trim() && <small>Bắt buộc nhập lý do trước khi chuyển trạng thái.</small>}</div></>}
-            <span>Kết quả nghiệm thu</span><textarea className="task-property-input" value={acceptanceResult} onChange={(event) => setAcceptanceResult(event.target.value)} placeholder="Nhập kết quả bàn giao hoặc nhận xét nghiệm thu..." />
+            <span>Ngày bắt đầu</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => changeField('startDate', event.target.value)} /><span>Ngày kết thúc</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => changeField('endDate', event.target.value)} />
+            {isOverdue && <><span className="detail-label--overdue">Lý do quá hạn</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => changeField('overdueReason', event.target.value)} placeholder="Nhập nguyên nhân công việc hoàn thành trễ..." />{overdueReasonRequired && !overdueReason.trim() && <small>Bắt buộc nhập lý do trước khi chuyển trạng thái.</small>}</div></>}
+            <span>Kết quả nghiệm thu</span><textarea className="task-property-input" value={acceptanceResult} onChange={(event) => changeField('acceptanceResult', event.target.value)} placeholder="Nhập kết quả bàn giao hoặc nhận xét nghiệm thu..." />
             <span /><div className="task-property-actions"><button className="secondary-button" type="button" disabled={!propertiesChanged || !propertiesValid || (overdueReasonRequired && !overdueReason.trim())} onClick={saveProperties}>{overdueReasonRequired ? 'Lưu lý do và chuyển trạng thái' : 'Lưu thay đổi'}</button></div>
           </div>
 
