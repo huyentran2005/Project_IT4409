@@ -69,18 +69,24 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 let refreshPromise: Promise<AuthResponse> | null = null
 export function refreshBrowserSession(): Promise<AuthResponse> {
   if (!refreshPromise) {
-    refreshPromise = (async () => {
+    const refresh = async () => {
       const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST', credentials: 'include',
       })
       if (!response.ok) {
-        setAccessToken(null)
+        if ([401, 403].includes(response.status)) setAccessToken(null)
         throw new ApiError(response.status, await readErrorMessage(response))
       }
       const session = await response.json() as AuthResponse
       setAccessToken(session.accessToken)
       return session
-    })().finally(() => { refreshPromise = null })
+    }
+    // Cookies are shared between tabs. Hold the lock until Set-Cookie and the
+    // response body are processed so the next tab sends the rotated cookie.
+    const request = typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('taskflow-refresh', refresh)
+      : refresh()
+    refreshPromise = request.finally(() => { refreshPromise = null })
   }
   return refreshPromise
 }

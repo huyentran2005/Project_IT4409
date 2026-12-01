@@ -1,6 +1,6 @@
 import { getAccessToken } from './tokenStore'
 import type { TaskComment } from '../types/task'
-import { API_BASE_URL } from './apiClient'
+import { API_BASE_URL, ApiError, refreshBrowserSession } from './apiClient'
 
 export type RealtimeEvent =
   | { type: 'ready' }
@@ -16,6 +16,7 @@ export function connectRealtime(projectId: string | null, receive: (event: Realt
   let socket: WebSocket | undefined
   let retry: number | undefined
   let delay = 500
+  let recovered = false
 
   function connect() {
     const token = getAccessToken()
@@ -28,11 +29,26 @@ export function connectRealtime(projectId: string | null, receive: (event: Realt
     ws.onmessage = ({ data }) => {
       if (stopped) return
       const event: RealtimeEvent = JSON.parse(data)
-      if (event.type === 'ready') delay = 500
+      if (event.type === 'ready') { delay = 500; recovered = false }
       receive(event)
     }
-    ws.onclose = ({ code }) => {
-      if (stopped || code === 4401) return
+    ws.onclose = async ({ code }) => {
+      if (stopped) return
+      if (code === 4401) {
+        // Avoid an endless refresh loop if a fresh token is also rejected.
+        if (recovered) return
+        try {
+          if (!getAccessToken() || getAccessToken() === token) await refreshBrowserSession()
+          if (stopped) return
+          recovered = true
+          connect()
+          return
+        } catch (error) {
+          if (error instanceof ApiError && [401, 403].includes(error.status)) return
+          // Network/server failures are transient; retry with backoff.
+        }
+      }
+      if (stopped) return
       retry = window.setTimeout(connect, delay)
       delay = Math.min(15000, delay * 2)
     }

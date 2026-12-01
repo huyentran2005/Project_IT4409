@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-async function loadClient(fetch) {
+async function loadClient(fetch, globals = {}, entry = 'apiClient') {
   const stored = new Map([
     ['taskflow-token', 'legacy-access'],
     ['taskflow-refresh-token', 'legacy-refresh'],
     ['taskflow-authenticated', 'true'],
   ])
   const context = vm.createContext({
-    fetch, Headers, localStorage: {
+    ...globals, fetch, Headers, localStorage: {
       removeItem: (key) => stored.delete(key),
       getItem: (key) => stored.get(key) ?? null,
       setItem: () => { throw new Error('Tokens must not be persisted') },
@@ -20,7 +20,7 @@ async function loadClient(fetch) {
   const modules = new Map()
   async function load(name) {
     if (modules.has(name)) return modules.get(name)
-    const source = await readFile(new URL(`../src/services/${name}.ts`, import.meta.url), 'utf8')
+    const source = readFileSync(new URL(`../src/services/${name}.ts`, import.meta.url), 'utf8')
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
     })
@@ -31,7 +31,7 @@ async function loadClient(fetch) {
     await module.link((specifier) => load(specifier.replace('./', '')))
     return module
   }
-  const client = await load('apiClient')
+  const client = await load(entry)
   await client.evaluate()
   return { client: client.namespace, tokens: modules.get('tokenStore').namespace, stored }
 }
@@ -116,4 +116,74 @@ test('late 401 uses an already rotated token without another refresh', async () 
   env.tokens.setAccessToken('expired-access')
   await env.client.apiRequest('/api/projects')
   assert.equal(calls, 2)
+})
+
+
+test('two tabs serialize refresh using the shared browser lock', async () => {
+  let queue = Promise.resolve()
+  const navigator = { locks: { request: (_name, action) => {
+    const result = queue.then(action)
+    queue = result.catch(() => {})
+    return result
+  } } }
+  let active = 0
+  let cookie = 0
+  const fetch = async () => {
+    assert.equal(active++, 0)
+    const sentCookie = cookie
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(sentCookie, cookie)
+    cookie++
+    active--
+    return json(session)
+  }
+  const a = await loadClient(fetch, { navigator })
+  const b = await loadClient(fetch, { navigator })
+  await Promise.all([a.client.refreshBrowserSession(), b.client.refreshBrowserSession()])
+  assert.equal(cookie, 2)
+})
+
+async function realtimeFixture(fetch) {
+  const sockets = []
+  class WebSocket {
+    constructor() { sockets.push(this) }
+    send() {}
+    close() {}
+  }
+  const env = await loadClient(fetch, {
+    WebSocket, URL, location: { href: 'https://app.example.com' },
+    window: { setTimeout, clearTimeout },
+  }, 'realtime')
+  env.tokens.setAccessToken('expired')
+  const stop = env.client.connectRealtime('project', () => {})
+  return { ...env, sockets, stop }
+}
+
+test('expired websocket refreshes and reconnects; stops if fresh token is rejected', async () => {
+  let calls = 0
+  const env = await realtimeFixture(async () => { calls++; return json(session) })
+  await env.sockets[0].onclose({ code: 4401 })
+  assert.equal(calls, 1)
+  assert.equal(env.sockets.length, 2)
+  await env.sockets[1].onclose({ code: 4401 })
+  assert.equal(calls, 1)
+  assert.equal(env.sockets.length, 2)
+  env.stop()
+})
+
+test('revoked websocket session does not reconnect', async () => {
+  const env = await realtimeFixture(async () => json({ detail: 'Revoked' }, 401))
+  await env.sockets[0].onclose({ code: 4401 })
+  assert.equal(env.sockets.length, 1)
+  env.stop()
+})
+
+test('unmount during refresh does not reopen websocket', async () => {
+  let finish
+  const env = await realtimeFixture(() => new Promise((resolve) => { finish = resolve }))
+  const closing = env.sockets[0].onclose({ code: 4401 })
+  env.stop()
+  finish(json(session))
+  await closing
+  assert.equal(env.sockets.length, 1)
 })

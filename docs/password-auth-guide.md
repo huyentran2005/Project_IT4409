@@ -32,7 +32,7 @@ Bổ sung cho `docs/sso-guide.md`. Dùng **chung** bảng `users`, `auth_session
 2. **Thông báo lỗi chung** "Email hoặc mật khẩu không đúng" + luôn verify hash giả khi email không tồn tại hoặc là tài khoản chỉ SSO → không lộ email nào đã đăng ký (user enumeration/timing).
 3. **Đăng ký trùng email** (kể cả email đã có từ SSO) → 409, *không* tự gắn mật khẩu vào tài khoản SSO vì email chưa được xác minh.
 4. **Chống pre-hijack**: nếu ai đó đăng ký mật khẩu bằng email của bạn, sau đó bạn đăng nhập Google/GitHub cùng email, hệ thống liên kết SSO nhưng **xóa `password_hash` cũ** và đặt `email_verified_at`. Kẻ tạo trước không còn vào được.
-5. **Refresh token rotation**: mỗi lần `/refresh` thu hồi token cũ, cấp token mới. Nếu token đã thu hồi bị dùng lại → thu hồi **toàn bộ** phiên của user.
+5. **Refresh token rotation**: mỗi lần `/refresh` thu hồi token cũ, cấp token mới. Token đã thu hồi bị dùng lại sẽ bị từ chối; không thu hồi các phiên khác vì request trùng có thể đến từ nhiều tab. Backend khóa bản ghi khi rotation; frontend dùng Web Locks để tuần tự hóa refresh giữa các tab cùng origin (HTTPS hoặc localhost).
 6. Tài khoản bị khóa (`is_active=false`) hoặc xóa mềm không đăng nhập/refresh được.
 
 ## 4. File thay đổi
