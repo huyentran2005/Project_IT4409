@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import type { Task, TimesheetInput } from '../../types/task'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ProjectSummary, Task, TimesheetInput } from '../../types/task'
+import { normalizeText } from '../../utils/text'
 import { Icon } from '../ui/Icon'
 import { useDrawerResize } from '../../hooks/useDrawerResize'
 
@@ -9,25 +10,67 @@ const todayKey = () => {
 }
 
 interface LogTimeDrawerProps {
+  projects: ProjectSummary[]
+  /** Công việc của mọi dự án; được lọc theo dự án đang chọn. */
   tasks: Task[]
+  defaultProjectId?: string
   defaultTaskId?: string
   onClose: () => void
   onSubmit: (taskId: string, input: TimesheetInput) => Promise<void>
 }
 
-/** Form "Thêm bản ghi timesheet": chọn task, ngày, số giờ, OT, ghi chú. */
-export function LogTimeDrawer({ tasks, defaultTaskId, onClose, onSubmit }: LogTimeDrawerProps) {
+/** Form "Thêm bản ghi timesheet": chọn dự án → chọn công việc (gõ để lọc, không phân biệt dấu/hoa thường) → ngày, giờ, OT, ghi chú. */
+export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId, onClose, onSubmit }: LogTimeDrawerProps) {
   const { width, startResize } = useDrawerResize(560)
-  const [taskId, setTaskId] = useState(defaultTaskId ?? '')
+  const defaultTask = tasks.find((task) => task.id === defaultTaskId)
+  const [projectId, setProjectId] = useState(defaultTask?.projectId ?? (defaultProjectId && projects.some((item) => item.id === defaultProjectId) ? defaultProjectId : ''))
+  const [taskId, setTaskId] = useState(defaultTask?.id ?? '')
+  const [taskQuery, setTaskQuery] = useState(defaultTask ? `${defaultTask.key} · ${defaultTask.title}` : '')
+  const [listOpen, setListOpen] = useState(false)
+  const [highlight, setHighlight] = useState(0)
   const [date, setDate] = useState(todayKey)
   const [hours, setHours] = useState('')
   const [overtime, setOvertime] = useState(false)
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const combo = useRef<HTMLDivElement>(null)
+
+  const projectTasks = useMemo(() => tasks.filter((task) => task.projectId === projectId), [tasks, projectId])
+  const selectedTask = projectTasks.find((task) => task.id === taskId)
+  const matches = useMemo(() => {
+    // Đã chọn xong thì hiện đủ danh sách; đang gõ thì lọc theo chữ nhập
+    const needle = selectedTask && taskQuery === `${selectedTask.key} · ${selectedTask.title}` ? '' : normalizeText(taskQuery.trim())
+    if (!needle) return projectTasks
+    return projectTasks.filter((task) => normalizeText(`${task.key} ${task.title}`).includes(needle))
+  }, [projectTasks, taskQuery, selectedTask])
+
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => { if (!combo.current?.contains(event.target as Node)) setListOpen(false) }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [])
+
+  const changeProject = (next: string) => {
+    setProjectId(next)
+    setTaskId('')
+    setTaskQuery('')
+    setListOpen(false)
+  }
+  const chooseTask = (task: Task) => {
+    setTaskId(task.id)
+    setTaskQuery(`${task.key} · ${task.title}`)
+    setListOpen(false)
+  }
+  const onTaskKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); setListOpen(true); setHighlight((value) => Math.min(value + 1, matches.length - 1)) }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setHighlight((value) => Math.max(value - 1, 0)) }
+    else if (event.key === 'Enter' && listOpen && matches[highlight]) { event.preventDefault(); chooseTask(matches[highlight]) }
+    else if (event.key === 'Escape') setListOpen(false)
+  }
 
   const hoursValue = Number(hours.replace(',', '.'))
-  const valid = Boolean(taskId && date && hours && hoursValue > 0 && hoursValue <= 24)
+  const valid = Boolean(projectId && taskId && date && hours && hoursValue > 0 && hoursValue <= 24)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -51,12 +94,41 @@ export function LogTimeDrawer({ tasks, defaultTaskId, onClose, onSubmit }: LogTi
         <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
         <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button><h2>Thêm bản ghi timesheet</h2></header>
         <form className="timelog-form" onSubmit={submit}>
-          <label>Ghi giờ cho <b>*</b>
-            <select value={taskId} onChange={(event) => setTaskId(event.target.value)} required>
-              <option value="">— Chọn task —</option>
-              {tasks.map((task) => <option value={task.id} key={task.id}>{task.key} · {task.title}</option>)}
+          <label>Dự án <b>*</b>
+            <select value={projectId} onChange={(event) => changeProject(event.target.value)} required>
+              <option value="">— Chọn dự án —</option>
+              {projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
             </select>
           </label>
+          <div className="timelog-field">
+            <span className="timelog-label">Ghi giờ cho công việc <b>*</b></span>
+            <div className="task-combobox" ref={combo}>
+              <input
+                value={taskQuery}
+                disabled={!projectId}
+                placeholder={projectId ? 'Gõ để tìm công việc…' : 'Chọn dự án trước'}
+                onChange={(event) => { setTaskQuery(event.target.value); setTaskId(''); setListOpen(true); setHighlight(0) }}
+                onFocus={() => setListOpen(true)}
+                onKeyDown={onTaskKey}
+                role="combobox"
+                aria-expanded={listOpen}
+                aria-controls="timelog-task-list"
+                aria-autocomplete="list"
+              />
+              <i className="task-combobox__caret" aria-hidden />
+              {listOpen && projectId && (
+                <ul id="timelog-task-list" role="listbox">
+                  {matches.map((task, index) => (
+                    <li key={task.id} role="option" aria-selected={task.id === taskId} className={index === highlight ? 'active' : ''}
+                      onPointerDown={(event) => { event.preventDefault(); chooseTask(task) }} onMouseEnter={() => setHighlight(index)}>
+                      <strong>{task.key}</strong> · {task.title}
+                    </li>
+                  ))}
+                  {!matches.length && <li className="empty">{projectTasks.length ? 'Không có công việc nào khớp.' : 'Dự án chưa có công việc nào để ghi giờ.'}</li>}
+                </ul>
+              )}
+            </div>
+          </div>
           <div className="timelog-form__row">
             <label>Ngày <b>*</b><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
             <label>Số giờ <b>*</b><input type="number" inputMode="decimal" step="0.25" min="0.25" max="24" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="VD: 1.5" required /></label>
@@ -64,7 +136,6 @@ export function LogTimeDrawer({ tasks, defaultTaskId, onClose, onSubmit }: LogTi
           <label className="timelog-ot"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} /><span><strong>Giờ OT</strong><small>Làm ngoài giờ hành chính hoặc cuối tuần. Giờ OT không tính vào cảnh báo quá 8h/ngày.</small></span></label>
           <label>Ghi chú<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} placeholder="VD: Debug callback, review PR…" /></label>
           {error && <p className="auth-error" role="alert">{error}</p>}
-          {!tasks.length && <p className="timelog-hint">Dự án chưa có công việc nào để ghi giờ.</p>}
           <footer className="timelog-form__actions"><button type="button" className="text-button" onClick={onClose}>Hủy</button><button className="primary-button" type="submit" disabled={!valid || submitting}>{submitting ? 'Đang ghi...' : 'Ghi nhận'}</button></footer>
         </form>
       </aside>

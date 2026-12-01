@@ -93,8 +93,10 @@ class Task(Base):
     assignee_links = relationship(
         "TaskAssignee", back_populates="task", cascade="all, delete-orphan"
     )
-    time_entries = relationship("TimeEntry", order_by="TimeEntry.started_at", lazy="selectin")
-    comment_entries = relationship("Comment", order_by="Comment.created_at", lazy="selectin")
+    # lazy="select": KHÔNG nạp sẵn mọi bình luận/giờ làm của từng task (rất nặng khi có hàng nghìn bản ghi).
+    # Số liệu tổng hợp lấy qua app/services/task_stats.py; chi tiết tải khi mở TaskDrawer.
+    time_entries = relationship("TimeEntry", order_by="TimeEntry.started_at", lazy="select")
+    comment_entries = relationship("Comment", order_by="Comment.created_at", lazy="select")
 
 
 class TaskAssignee(Base):

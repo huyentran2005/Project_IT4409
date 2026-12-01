@@ -22,6 +22,7 @@ from app.schemas.task import (
 )
 from app.schemas.user import user_to_summary
 from app.services.auth_service import sanitize_ip
+from app.services.task_stats import load_task_stats
 from app.services.notification_service import notify_task
 
 
@@ -223,10 +224,8 @@ def get_project_board(
         .all()
     )
 
-    # Import trễ để tránh vòng import (collaboration_service import task_service)
-    from app.services.collaboration_service import load_task_collaboration
-
-    timesheets_by_task, comments_by_task = load_task_collaboration(db, tasks, project)
+    # Số bình luận + giờ đã log của cả bảng: 2 truy vấn GROUP BY (không nạp từng bản ghi)
+    stats = load_task_stats(db, [t.id for t in tasks])
 
     status_by_id = {s.id: s for s in statuses}
     tasks_by_status: dict[uuid.UUID, list[TaskResponse]] = {s.id: [] for s in statuses}
@@ -243,8 +242,7 @@ def get_project_board(
                 t,
                 project_key=project.key,
                 status_code=st.code,
-                timesheets=timesheets_by_task.get(t.id),
-                comments=comments_by_task.get(t.id),
+                stats=stats,
             )
         )
 
@@ -323,7 +321,8 @@ def list_all_user_tasks(
     if limit:
         query = query.limit(limit)
     tasks = query.all()
-    return [task_to_response(t) for t in tasks]
+    stats = load_task_stats(db, [t.id for t in tasks])
+    return [task_to_response(t, stats=stats) for t in tasks]
 
 
 def list_project_tasks(

@@ -33,7 +33,15 @@ def action_transaction(db: Session):
 @router.get("/{task_id}", response_model=TaskResponse)
 def read_task(task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     with action_transaction(db):
-        return task_to_response(task_actions.get_task(db, task_id, user))
+        task = task_actions.get_task(db, task_id, user)
+        # Chi tiết một task: kèm bình luận/giờ làm (giới hạn số dòng), board thì không.
+        from app.services import collaboration_service as collab
+
+        return task_to_response(
+            task,
+            comments=collab.list_comments(db, task_id=task_id, user=user),
+            timesheets=collab.list_task_time_entries(db, task_id=task_id, user=user),
+        )
 
 
 @router.patch("/{task_id}", response_model=TaskResponse)

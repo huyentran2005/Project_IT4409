@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 from app.db.session import get_db
 from app.main import app
 from app.models.collaboration import Comment, TimeEntry
+from app.models.notification import Notification, NotificationSettings
 from app.models.project import Project, Status
 from app.models.project_member import ProjectMember
 from app.models.project_role import Permission, ProjectRole, ProjectRolePermission
@@ -28,7 +29,7 @@ class CollaborationApiTestCase(unittest.TestCase):
         )
         for model in (
             User, Project, Permission, ProjectRole, ProjectRolePermission, ProjectMember,
-            Status, Task, TaskAssignee, ActivityLog, Comment, TimeEntry,
+            Status, Task, TaskAssignee, ActivityLog, Comment, TimeEntry,  Notification, NotificationSettings,
         ):
             model.__table__.create(bind=self.engine, checkfirst=True)
         self.db = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)()
@@ -184,7 +185,37 @@ class CollaborationApiTestCase(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/api/comments/{cid}", headers=self._h("member")).status_code, 204)
         self.assertEqual(len(self.client.get(url, headers=self._h("owner")).json()), 1)
 
-    def test_board_contains_timesheets_and_comments(self):
+    def test_comment_mentions_notify_only_members(self):
+        from app.models.notification import Notification
+
+        url = f"/api/tasks/{self.task_id}/comments"
+        owner, outsider = self.seeded["owner"], self.seeded["outsider"]
+        res = self.client.post(
+            url, json={"body": "@owner xem giúp", "mentionIds": [str(owner.id), str(outsider.id)]},
+            headers=self._h("member"),
+        )
+        self.assertEqual(res.status_code, 201, res.text)
+        self.db.expire_all()
+        mentions = self.db.query(Notification).filter(Notification.type == "task_mention").all()
+        self.assertEqual([n.user_id for n in mentions], [owner.id])  # người ngoài dự án bị bỏ qua
+        # người được nhắc không nhận thêm thông báo "task_comment" trùng lặp
+        self.assertEqual(
+            self.db.query(Notification).filter(Notification.type == "task_comment", Notification.user_id == owner.id).count(), 0
+        )
+
+    def test_my_timesheets_pagination_keeps_totals(self):
+        for _ in range(3):
+            self.client.post(
+                f"/api/tasks/{self.task_id}/timesheets",
+                json={"date": date.today().isoformat(), "hours": 1}, headers=self._h("member"),
+            )
+        page = self.client.get("/api/timesheets", params={"limit": 2}, headers=self._h("member")).json()
+        self.assertEqual(len(page["entries"]), 2)
+        self.assertEqual((page["totalEntries"], page["totalMinutes"], page["hasMore"]), (3, 180, True))
+        rest = self.client.get("/api/timesheets", params={"limit": 2, "offset": 2}, headers=self._h("member")).json()
+        self.assertEqual((len(rest["entries"]), rest["hasMore"]), (1, False))
+
+    def test_board_returns_counts_not_rows(self):
         self.client.post(
             f"/api/tasks/{self.task_id}/timesheets",
             json={"date": date.today().isoformat(), "hours": 2, "note": "Làm API"},
@@ -194,8 +225,8 @@ class CollaborationApiTestCase(unittest.TestCase):
         board = self.client.get(f"/api/projects/{self.seeded['project'].id}/board", headers=self._h("owner")).json()
         task = next(t for col in board["columns"] for t in col["tasks"] if t["id"] == self.task_id)
         self.assertEqual(task["comments"], 1)
-        self.assertEqual(len(task["commentItems"]), 1)
-        self.assertEqual(task["timesheets"][0]["minutes"], 120)
+        self.assertEqual(task["commentItems"], [])  # chi tiết tải riêng theo task
+        self.assertEqual(task["loggedMinutes"], 120)
 
     #  tiến độ
     def test_move_task_progress(self):

@@ -57,9 +57,13 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
     }, 2000)
     return () => window.clearInterval(timer)
   }, [board.project.id, documents])
+  const deleteDocument = async (document: ProjectDocument) => {
+    await projectApi.deleteDocument(board.project.id, document.id)
+    setDocuments((current) => current.filter((item) => item.id !== document.id))
+  }
   const uploadDocument = async (file: File) => {
     const created = await projectApi.uploadDocument(board.project.id, file)
-    setDocuments((current) => [created, ...current])
+    setDocuments((current) => [created, ...current.filter((item) => item.id !== created.id)])
   }
   const createMeeting = async (draft: MeetingDraft) => {
     const meeting = await meetingApi.create(board.project.id, draft)
@@ -96,7 +100,7 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
       {activeView === 'progress' && <ProgressView columns={columns} tasks={visibleTasks} />}
       {activeView === 'activity' && <SystemLogView projectId={board.project.id} />}
       {activeView === 'evaluation' && <MemberEvaluationView key={board.project.id} projectId={board.project.id} />}
-      {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
       {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
       <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} />
     </main>

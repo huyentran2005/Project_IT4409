@@ -86,8 +86,11 @@ class TaskActionTests(TaskApiFixture):
         self.db.expire_all()
         task = self.board_task()
         self.assertEqual(task["comments"], 1)
-        self.assertEqual(task["commentItems"][0]["body"], "Đã kiểm tra")
-        self.assertEqual(task["timesheets"][0]["id"], entry.json()["id"])
+        # Board chỉ trả số liệu tổng hợp; chi tiết tải riêng khi mở task
+        self.assertEqual(task["loggedMinutes"], 90)
+        self.assertEqual(task["loggedByUser"], {str(self.seeded["member"].id): 90})
+        self.assertEqual(task["commentItems"], [])
+        self.assertEqual(task["timesheets"], [])
         for suffix, expected in [("comments", comment.json()), ("timesheets", entry.json())]:
             response = self.client.get(self.url + "/" + suffix, headers=self.headers)
             self.assertEqual(response.status_code, 200)
@@ -126,13 +129,15 @@ class TaskActionTests(TaskApiFixture):
             for suffix, payload in [("/properties", {"priority": "high"}), ("/move", {"status": "done"}),
                                     ("/reviewer", {"reviewerId": str(self.seeded["owner"].id)})]:
                 self.assertEqual(self.client.patch(self.url + suffix, headers=headers, json=payload).status_code, 403)
-            for suffix, payload in [("/comments", {"body": "test"}), ("/timesheets", {
-                "startTime": "2026-11-15T09:00:00Z", "endTime": "2026-11-15T10:00:00Z", "note": "test"})]:
-                self.assertEqual(self.client.post(self.url + suffix, headers=headers, json=payload).status_code, 403)
+            # viewer được bình luận (chỉ outsider bị chặn); ghi giờ thì cả hai đều bị chặn
+            comment = self.client.post(self.url + "/comments", headers=headers, json={"body": "test"})
+            self.assertEqual(comment.status_code, 201 if person == "viewer" else 403)
+            self.assertEqual(self.client.post(self.url + "/timesheets", headers=headers, json={
+                "startTime": "2026-11-15T09:00:00Z", "endTime": "2026-11-15T10:00:00Z", "note": "test"}).status_code, 403)
             for suffix in ("/comments", "/timesheets"):
                 self.assertEqual(self.client.get(self.url + suffix, headers=headers).status_code, 200 if person == "viewer" else 403)
         self.assertEqual(self.client.patch(self.url, json={"priority": "high"}).status_code, 401)
-        self.assertEqual(len(self.logs()), 1)
+        self.assertEqual(len(self.logs()), 2)  # tạo task + bình luận của viewer
 
     def test_overdue_move_requires_reason(self):
         task = self.db.get(Task, self.task_id)

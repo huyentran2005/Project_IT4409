@@ -1,7 +1,7 @@
 import uuid
 from datetime import date as date_type, datetime
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.task import TimesheetEntrySchema
 
@@ -12,8 +12,10 @@ class TimesheetCreate(BaseModel):
     - date + hours         (form "Thêm bản ghi timesheet")
     """
 
-    startTime: datetime | None = None
-    endTime: datetime | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    startTime: AwareDatetime | None = None
+    endTime: AwareDatetime | None = None
     date: date_type | None = None
     hours: float | None = Field(default=None, gt=0, le=24)
     isOvertime: bool = False
@@ -37,8 +39,11 @@ class TimesheetCreate(BaseModel):
 
 class TimesheetListResponse(BaseModel):
     entries: list[TimesheetEntrySchema] = Field(default_factory=list)
+    # totalMinutes/overtimeMinutes/totalEntries tính trên TOÀN BỘ kết quả lọc (không chỉ trang hiện tại)
     totalMinutes: int = 0
     overtimeMinutes: int = 0
+    totalEntries: int = 0
+    hasMore: bool = False
 
 
 class TimesheetSummaryResponse(BaseModel):
@@ -50,8 +55,12 @@ class TimesheetSummaryResponse(BaseModel):
 
 
 class CommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     body: str = Field(min_length=1, max_length=5000)
     parentId: uuid.UUID | None = None
+    # Người được @nhắc tên (client gửi id lấy từ danh sách thành viên dự án)
+    mentionIds: list[uuid.UUID] = Field(default_factory=list, max_length=20)
 
     @field_validator("body")
     @classmethod
