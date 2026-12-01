@@ -6,7 +6,6 @@ class ChangePasswordRequest(BaseModel):
     currentPassword: str | None = Field(default=None, max_length=128)
     newPassword: str = Field(min_length=8, max_length=128)
     # Refresh token của thiết bị đang dùng: giữ phiên này, thu hồi các phiên còn lại
-    refreshToken: str | None = None
 
     @model_validator(mode="after")
     def _different(self):

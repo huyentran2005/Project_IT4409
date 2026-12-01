@@ -1,3 +1,4 @@
+import { getAccessToken } from '../services/tokenStore'
 import { useEffect, useState } from 'react'
 import { authApi } from '../services/authApi'
 import { Avatar } from '../components/ui/Avatar'
@@ -26,7 +27,7 @@ export function ProfilePage() {
 
     const loadProfile = async () => {
       try {
-        const token = localStorage.getItem('taskflow-token')
+        const token = getAccessToken()
         if (!token) throw new Error('Bạn cần đăng nhập lại.')
 
         const user = await authApi.getMe(token)
@@ -63,7 +64,7 @@ export function ProfilePage() {
       return
     }
 
-    const token = localStorage.getItem('taskflow-token')
+    const token = getAccessToken()
     if (!token) {
       setMessage('Bạn cần đăng nhập lại.')
       return
@@ -110,7 +111,6 @@ export function ProfilePage() {
       await accountApi.changePassword({
         currentPassword: currentPassword || undefined,
         newPassword: password,
-        refreshToken: localStorage.getItem('taskflow-refresh-token') ?? undefined,
       })
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể đổi mật khẩu. Vui lòng thử lại.')

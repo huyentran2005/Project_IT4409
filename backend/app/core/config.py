@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    # None: infer HTTPS from FRONTEND_URL; override only for local development.
+    AUTH_COOKIE_SECURE: bool | None = None
 
     # SMTP invitation email
     SMTP_HOST: str = ""

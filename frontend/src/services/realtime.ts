@@ -1,3 +1,4 @@
+import { getAccessToken } from './tokenStore'
 import type { TaskComment } from '../types/task'
 import { API_BASE_URL } from './apiClient'
 
@@ -17,7 +18,7 @@ export function connectRealtime(projectId: string | null, receive: (event: Realt
   let delay = 500
 
   function connect() {
-    const token = localStorage.getItem('taskflow-token')
+    const token = getAccessToken()
     if (stopped || !token) return
     const ws = new WebSocket(url)
     socket = ws

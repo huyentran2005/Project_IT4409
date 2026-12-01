@@ -1,5 +1,5 @@
 import type { UserSummary } from '../types/task'
-import { apiRequest } from './apiClient'
+import { apiRequest, refreshBrowserSession } from './apiClient'
 
 export interface LoginPayload {
   email: string
@@ -13,7 +13,6 @@ export interface RegisterPayload extends LoginPayload {
 
 export interface AuthResponse {
   accessToken: string
-  refreshToken: string
   user: UserSummary
 }
 
@@ -29,6 +28,7 @@ export interface ProfileUpdatePayload {
 }
 
 export const authApi = {
+  restoreSession: refreshBrowserSession,
   login(payload: LoginPayload) {
     return apiRequest<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) })
   },
@@ -51,10 +51,9 @@ export const authApi = {
     })
   },
   //phuong thuc phia client goi API de logout, la ham dau vao cua ham revoke_session trong file auth.py
-  logout(refreshToken: string) {
+  logout() {
     return apiRequest<void>('/api/auth/logout', {
       method: 'POST',
-      body: JSON.stringify({ refreshToken }),
     })
   },
 }
