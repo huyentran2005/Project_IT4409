@@ -57,7 +57,7 @@ export function SystemLogView({ projectId }: { projectId: string }) {
 
   return (
     <section className="system-log-view">
-      <header><h2>Nhật ký thay đổi</h2><p>Các hoạt động đã được ghi nhận trong dự án — ai làm gì và khi nào.</p><button className="secondary-button" type="button" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>Làm mới nhật ký</button></header>
+      <header><div><h2>Nhật ký thay đổi</h2><p>Các hoạt động đã được ghi nhận trong dự án — ai làm gì và khi nào.</p></div><button className="secondary-button" type="button" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>Làm mới nhật ký</button></header>
       <div className="log-filters">
         <SelectDropdown value={action} onChange={setAction} ariaLabel="Lọc theo hành động" options={[['all', 'Mọi hành động'], ['created', 'Tạo mới'], ['updated', 'Cập nhật'], ['logged_time', 'Ghi giờ'], ['meeting_created', 'Meeting'], ['deleted', 'Xóa']].map(([value, label]) => ({ value, label }))} />
         <SelectDropdown value={entity} onChange={setEntity} ariaLabel="Lọc theo đối tượng" options={[['all', 'Mọi đối tượng'], ['task', 'Công việc'], ['timesheet', 'Timesheet'], ['meeting', 'Meeting'], ['document', 'Tài liệu'], ['member', 'Thành viên']].map(([value, label]) => ({ value, label }))} />

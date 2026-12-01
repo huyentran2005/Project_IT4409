@@ -1,11 +1,14 @@
 from pathlib import Path
 from datetime import datetime, timezone
+import os
 import uuid
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from agent.qa import answer_question
+from agent.config import settings as agent_settings
 from agent.schemas import AskRequest, IngestRequest
 from agent.service import ingest_path, safe_target
 from agent.store import project_collection_name, store
@@ -17,6 +20,41 @@ from app.schemas.project_chat import ProjectChatAskRequest
 
 router = APIRouter(prefix="/chatbot", tags=["document chatbot"])
 project_router = APIRouter(prefix="/projects/{project_id}/chatbot", tags=["project document chatbot"])
+
+
+@project_router.get("/quota")
+async def project_quota(
+    access: ProjectAccess = Depends(project_permission("project.view")),
+) -> dict:
+    """Trả trạng thái quota an toàn, không bao giờ trả API key."""
+    del access
+    provider = agent_settings.llm_provider
+    model = os.getenv("OPENROUTER_MODEL", "openrouter/free") if provider == "openrouter" else os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    if provider != "openrouter":
+        return {"available": False, "provider": provider, "model": model, "message": "Quota được quản lý bởi nhà cung cấp model."}
+
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        return {"available": False, "provider": provider, "model": model, "message": "Chưa cấu hình OPENROUTER_API_KEY."}
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                "https://openrouter.ai/api/v1/key",
+                headers={"Authorization": f"Bearer {key}"},
+            )
+        response.raise_for_status()
+        data = response.json().get("data", {})
+        return {
+            "available": True,
+            "provider": provider,
+            "model": model,
+            "usage": data.get("usage"),
+            "limit": data.get("limit"),
+            "limitRemaining": data.get("limit_remaining"),
+            "limitReset": data.get("limit_reset"),
+        }
+    except (httpx.HTTPError, ValueError):
+        return {"available": False, "provider": provider, "model": model, "message": "Không đọc được quota OpenRouter."}
 
 
 def _sources_out(contexts: list[dict]) -> list[dict]:

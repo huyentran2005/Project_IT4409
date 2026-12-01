@@ -22,6 +22,17 @@ export interface ProjectChatSessionSummary {
   updatedAt: string
 }
 
+export interface ProjectChatQuota {
+  available: boolean
+  provider: string
+  model: string
+  usage?: number | null
+  limit?: number | null
+  limitRemaining?: number | null
+  limitReset?: string | null
+  message?: string
+}
+
 interface AskResponse {
   sessionId: string
   answer: string
@@ -31,6 +42,9 @@ interface AskResponse {
 }
 
 export const projectChatApi = {
+  quota(projectId: string) {
+    return apiRequest<ProjectChatQuota>(`/api/projects/${projectId}/chatbot/quota`)
+  },
   listHistory(projectId: string) {
     return apiRequest<ProjectChatSessionSummary[]>(`/api/projects/${projectId}/chatbot/history`)
   },

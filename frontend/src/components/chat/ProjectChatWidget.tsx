@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { projectChatApi, type ProjectChatMessage, type ProjectChatSessionSummary } from '../../services/projectChatApi'
+import { projectChatApi, type ProjectChatMessage, type ProjectChatQuota, type ProjectChatSessionSummary } from '../../services/projectChatApi'
 import { Icon } from '../ui/Icon'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -24,10 +24,32 @@ const formatAnswer = (content: string) => content
   .replace(/\\+leftrightarrow/g, '↔')
   .replace(/\s*\[\d+\](?=\s*(?:$|\n))/g, '')
 
+const isRateLimitError = (cause: unknown) => {
+  const message = cause instanceof Error ? cause.message : String(cause ?? '')
+  return /429|too many requests|rate limit|quota|openrouter/i.test(message)
+}
+
+const getChatErrorMessage = (cause: unknown, fallback: string) => {
+  const message = cause instanceof Error ? cause.message : String(cause ?? '')
+  if (isRateLimitError(cause)) {
+    return 'OpenRouter đã hết quota hoặc đang giới hạn lượt sử dụng. Vui lòng thử lại sau hoặc kiểm tra quota/API key.'
+  }
+  return message || fallback
+}
+
+const formatQuotaPercent = (quota: ProjectChatQuota) => {
+  if (quota.limit === null || quota.limit === undefined || quota.limit <= 0) return '0% / ∞'
+  const used = Math.min(100, Math.max(0, ((quota.usage ?? 0) / quota.limit) * 100))
+  const remaining = Math.min(100, Math.max(0, ((quota.limitRemaining ?? 0) / quota.limit) * 100))
+  return `${used.toFixed(1)}% / ${remaining.toFixed(1)}%`
+}
+
 export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetProps) {
   const [open, setOpen] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [sessions, setSessions] = useState<ProjectChatSessionSummary[]>([])
+  const [quota, setQuota] = useState<ProjectChatQuota | null>(null)
+  const [rateLimited, setRateLimited] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ProjectChatMessage[]>([])
   const [question, setQuestion] = useState('')
@@ -50,6 +72,8 @@ export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetP
     setShowHistory(false)
     setDocuments([])
     setSelectedDocumentIds([])
+    setQuota(null)
+    setRateLimited(false)
   }, [projectId])
 
   useEffect(() => {
@@ -59,6 +83,11 @@ export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetP
       .then((items) => { if (!cancelled) setDocuments(items) })
       .catch(() => { if (!cancelled) setDocuments([]) })
     return () => { cancelled = true }
+  }, [open, projectId])
+
+  useEffect(() => {
+    if (!open) return
+    projectChatApi.quota(projectId).then(setQuota).catch(() => setQuota(null))
   }, [open, projectId])
 
   useEffect(() => {
@@ -147,6 +176,7 @@ export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetP
     }])
     try {
       const result = await projectChatApi.ask(projectId, text, sessionId ?? undefined, selectedDocumentIds)
+      setRateLimited(false)
       setSessionId(result.sessionId)
       setMessages((current) => [
         ...current.filter((message) => !message.id.startsWith('pending-')),
@@ -155,7 +185,8 @@ export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetP
       const history = await projectChatApi.listHistory(projectId)
       setSessions(history)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chưa gửi được câu hỏi. Vui lòng thử lại.')
+      setRateLimited(isRateLimitError(cause))
+      setError(getChatErrorMessage(cause, 'Chưa gửi được câu hỏi. Vui lòng thử lại.'))
     } finally {
       setSending(false)
     }
@@ -177,40 +208,44 @@ export function ProjectChatWidget({ projectId, projectName }: ProjectChatWidgetP
               <button type="button" title="Thu gọn chat" aria-label="Đóng cửa sổ chat" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button>
             </div>
           </header>
-          <div className="project-chat__scope">Câu trả lời chỉ dựa trên tài liệu của dự án này</div>
-          <div className="project-chat__document-scope">
-            <span>Phạm vi tài liệu</span>
-            <div className="project-chat__document-list" role="group" aria-label="Chọn tài liệu để hỏi">
-              {documents.filter((document) => document.processingStatus === 'completed').map((document) => (
-                <label className={`project-chat__document-option ${selectedDocumentIds.includes(document.id) ? 'is-selected' : ''}`} key={document.id}>
-                  <input
-                    type="checkbox"
-                    checked={selectedDocumentIds.includes(document.id)}
-                    onChange={(event) => setSelectedDocumentIds((current) => event.target.checked
-                      ? [...current, document.id]
-                      : current.filter((id) => id !== document.id))}
-                    disabled={sending}
-                  />
-                  <span title={document.name}>{document.name}</span>
-                </label>
-              ))}
-              {documents.every((document) => document.processingStatus !== 'completed') && <small>Chưa có tài liệu nào xử lý xong.</small>}
-            </div>
-            <small>{selectedDocumentIds.length ? `Đang giới hạn ${selectedDocumentIds.length} tài liệu` : 'Không chọn: tìm trong tất cả tài liệu đã xử lý'}</small>
-            {selectedDocumentIds.length > 0 && <button type="button" className="project-chat__all-documents" onClick={() => setSelectedDocumentIds([])} disabled={sending}>Hỏi tất cả tài liệu</button>}
-          </div>
-
           {showHistory ? (
-            <div className="project-chat__history">
-              <div className="project-chat__history-title"><strong>Lịch sử trò chuyện</strong><span>{sessions.length}</span></div>
-              {sessions.length === 0 && <p className="project-chat__empty">Chưa có cuộc trò chuyện nào.</p>}
-              {sessions.map((session) => (
-                <button className={`project-chat__history-item ${session.id === sessionId ? 'active' : ''}`} key={session.id} onClick={() => void selectSession(session)}>
-                  <span>{session.title}</span><time>{formatSessionDate(session.updatedAt)}</time>
-                </button>
-              ))}
-              <button type="button" className="project-chat__new" onClick={startNewChat}><Icon name="plus" size={15} />Cuộc trò chuyện mới</button>
-            </div>
+            <>
+              <div className="project-chat__scope">Câu trả lời chỉ dựa trên tài liệu của dự án này</div>
+              {rateLimited
+                ? <div className="project-chat__quota project-chat__quota--limited">Quota: đang bị giới hạn request</div>
+                : quota?.available && <div className="project-chat__quota">Quota: đã dùng / còn {formatQuotaPercent(quota)} · reset {quota.limitReset ?? 'chưa đặt'}</div>}
+              <div className="project-chat__document-scope">
+                <span>Phạm vi tài liệu</span>
+                <div className="project-chat__document-list" role="group" aria-label="Chọn tài liệu để hỏi">
+                  {documents.filter((document) => document.processingStatus === 'completed').map((document) => (
+                    <label className={`project-chat__document-option ${selectedDocumentIds.includes(document.id) ? 'is-selected' : ''}`} key={document.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedDocumentIds.includes(document.id)}
+                        onChange={(event) => setSelectedDocumentIds((current) => event.target.checked
+                          ? [...current, document.id]
+                          : current.filter((id) => id !== document.id))}
+                        disabled={sending}
+                      />
+                      <span title={document.name}>{document.name}</span>
+                    </label>
+                  ))}
+                  {documents.every((document) => document.processingStatus !== 'completed') && <small>Chưa có tài liệu nào xử lý xong.</small>}
+                </div>
+                <small>{selectedDocumentIds.length ? `Đang giới hạn ${selectedDocumentIds.length} tài liệu` : 'Không chọn: tìm trong tất cả tài liệu đã xử lý'}</small>
+                {selectedDocumentIds.length > 0 && <button type="button" className="project-chat__all-documents" onClick={() => setSelectedDocumentIds([])} disabled={sending}>Hỏi tất cả tài liệu</button>}
+              </div>
+              <div className="project-chat__history">
+                <div className="project-chat__history-title"><strong>Lịch sử trò chuyện</strong><span>{sessions.length}</span></div>
+                {sessions.length === 0 && <p className="project-chat__empty">Chưa có cuộc trò chuyện nào.</p>}
+                {sessions.map((session) => (
+                  <button className={`project-chat__history-item ${session.id === sessionId ? 'active' : ''}`} key={session.id} onClick={() => void selectSession(session)}>
+                    <span>{session.title}</span><time>{formatSessionDate(session.updatedAt)}</time>
+                  </button>
+                ))}
+                <button type="button" className="project-chat__new" onClick={startNewChat}><Icon name="plus" size={15} />Cuộc trò chuyện mới</button>
+              </div>
+            </>
           ) : (
             <div className="project-chat__messages" aria-live="polite">
               {messages.length === 0 && (

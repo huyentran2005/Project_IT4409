@@ -149,6 +149,20 @@
   text-align: center;
 }
 
+.project-chat__quota {
+  padding: 6px 14px;
+  border-bottom: 1px solid #eaf0f7;
+  color: #718198;
+  background: #fbfdff;
+  font-size: 10px;
+  text-align: center;
+}
+
+.project-chat__quota--limited {
+  color: #b54747;
+  background: #fff8f7;
+}
+
 .project-chat__document-scope {
   display: grid;
   gap: 5px;
@@ -226,6 +240,7 @@
   padding: 16px 14px;
   background: linear-gradient(180deg, #f7faff 0%, #fff 40%);
 }
+
 
 .project-chat__welcome {
   display: flex;
