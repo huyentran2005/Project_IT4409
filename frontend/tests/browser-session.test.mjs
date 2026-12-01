@@ -187,3 +187,35 @@ test('unmount during refresh does not reopen websocket', async () => {
   await closing
   assert.equal(env.sockets.length, 1)
 })
+
+test('refresh rejection notifies UI and clears stored user', async () => {
+  for (const status of [401, 403]) {
+    const env = await loadClient(async () => json({ detail: 'Session invalid' }, status))
+    env.tokens.setAccessToken('old-access')
+    env.stored.set('taskflow-current-user', 'old-user')
+    let notified = 0
+    const unsubscribe = env.tokens.onSessionExpired(() => { notified++ })
+    await assert.rejects(env.client.refreshBrowserSession(), { status })
+    assert.equal(notified, 1)
+    assert.equal(env.tokens.getAccessToken(), null)
+    assert.equal(env.stored.has('taskflow-current-user'), false)
+    unsubscribe()
+    env.tokens.expireSession()
+    assert.equal(notified, 1)
+  }
+})
+
+test('network and server failures do not expire the session', async () => {
+  for (const fetch of [
+    async () => json({ detail: 'Unavailable' }, 503),
+    async () => { throw new TypeError('Failed to fetch') },
+  ]) {
+    const env = await loadClient(fetch)
+    env.tokens.setAccessToken('existing-access')
+    let notified = 0
+    env.tokens.onSessionExpired(() => { notified++ })
+    await assert.rejects(env.client.refreshBrowserSession())
+    assert.equal(notified, 0)
+    assert.equal(env.tokens.getAccessToken(), 'existing-access')
+  }
+})

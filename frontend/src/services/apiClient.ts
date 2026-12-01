@@ -1,5 +1,5 @@
 import type { AuthResponse } from './authApi'
-import { getAccessToken, setAccessToken } from './tokenStore'
+import { expireSession, getAccessToken, setAccessToken } from './tokenStore'
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
@@ -74,7 +74,7 @@ export function refreshBrowserSession(): Promise<AuthResponse> {
         method: 'POST', credentials: 'include',
       })
       if (!response.ok) {
-        if ([401, 403].includes(response.status)) setAccessToken(null)
+        if ([401, 403].includes(response.status)) expireSession()
         throw new ApiError(response.status, await readErrorMessage(response))
       }
       const session = await response.json() as AuthResponse

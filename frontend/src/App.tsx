@@ -17,7 +17,7 @@ import { TimesheetPage } from './pages/TimesheetPage'
 import { LogTimeDrawer } from './components/timesheet/LogTimeDrawer'
 import { InvitationPage } from './pages/InvitationPage'
 import { authApi, type LoginPayload, type RegisterPayload, type SsoProvider } from './services/authApi'
-import { setAccessToken } from './services/tokenStore'
+import { onSessionExpired, setAccessToken } from './services/tokenStore'
 import { taskApi } from './services/taskApi'
 import type { AppNotification } from './services/notificationApi'
 import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from './types/task'
@@ -48,6 +48,19 @@ function App() {
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem('taskflow-sidebar-hidden') === 'true')
   const [dark, setDark] = useState(false)
   const [activeSection, setActiveSection] = useState('Tổng quan')
+  useEffect(() => onSessionExpired(() => {
+    setAuthenticated(false)
+    setRestoringSession(false)
+    setSelectedTaskId(null)
+    setSelectedTaskDetails(null)
+    setDeletingTask(null)
+    setPendingTaskMove(null)
+    setCreating(false)
+    setCreatingProject(false)
+    setLoggingTime(false)
+    setSearchResults([])
+  }), [])
+
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
 
