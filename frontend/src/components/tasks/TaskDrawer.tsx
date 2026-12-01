@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getTaskAssignees, type Task, type TaskPriority, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
+import { SelectDropdown } from '../ui/SelectDropdown'
 import { ReviewerPicker } from './ReviewerPicker'
 import { AssigneePicker } from './AssigneePicker'
 import { getStoredUser } from '../../utils/session'
@@ -38,6 +39,12 @@ interface TaskDrawerProps {
 export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
   const currentUser = getStoredUser()
   const { width, startResize } = useDrawerResize(490)
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [])
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const saveAction = async (action: () => Promise<boolean>) => {
@@ -179,7 +186,7 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label="Đóng chi tiết" />
-      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)` }} aria-label="Chi tiết công việc">
+      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label="Chi tiết công việc" onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
         <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
         <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions"><div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label="Tùy chọn công việc" aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />Xóa công việc</button></div>}</div><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button></div></div>
         <fieldset className="drawer-content" disabled={saving} style={{ border: 0, margin: 0, minWidth: 0 }}>
@@ -188,10 +195,10 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
           <h2>{task.title}</h2>
           <div className="detail-grid">
             <span>Mô tả</span><textarea className="task-property-input" required value={description} onChange={(event) => changeField('description', event.target.value)} placeholder="Nhập mô tả công việc..." />
-            <span>Trạng thái</span><select value={task.status} onChange={(event) => { const status = event.target.value as TaskStatus; void saveAction(() => onMove(status)) }}>{statusOptions.map((status) => <option value={status.id} key={status.id}>{status.label}</option>)}</select>
+            <span>Trạng thái</span><SelectDropdown value={task.status} onChange={(value) => void saveAction(() => onMove(value as TaskStatus))} ariaLabel="Trạng thái công việc" options={statusOptions.map((status) => ({ value: status.id, label: status.label }))} />
             <span>Người thực hiện</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={(ids) => changeField('assigneeIds', ids)} />
             {(task.status === 'review' || reviewRequested || task.reviewer) && <><span>Người duyệt</span><ReviewerPicker members={members} reviewer={task.reviewer} required={reviewRequested || task.status === 'review'} onChange={(reviewer) => { void saveAction(() => onReviewerChange(reviewer)) }} /></>}
-            <span>Ưu tiên</span><select value={priority} onChange={(event) => changeField('priority', event.target.value as TaskPriority)}><option value="urgent">Khẩn cấp</option><option value="high">Cao</option><option value="medium">Trung bình</option><option value="low">Thấp</option></select>
+            <span>Ưu tiên</span><SelectDropdown value={priority} onChange={(value) => changeField('priority', value as TaskPriority)} ariaLabel="Mức độ ưu tiên" options={[['urgent', 'Khẩn cấp'], ['high', 'Cao'], ['medium', 'Trung bình'], ['low', 'Thấp']].map(([value, label]) => ({ value, label }))} />
             <span>Thời gian đã log</span><strong>{formatDuration(totalMinutes)}</strong>
             <span>Ngày bắt đầu</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => changeField('startDate', event.target.value)} /><span>Ngày kết thúc</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => changeField('endDate', event.target.value)} />
             {isOverdue && <><span className="detail-label--overdue">Lý do quá hạn</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => changeField('overdueReason', event.target.value)} placeholder="Nhập nguyên nhân công việc hoàn thành trễ..." />{overdueReasonRequired && !overdueReason.trim() && <small>Bắt buộc nhập lý do trước khi chuyển trạng thái.</small>}</div></>}

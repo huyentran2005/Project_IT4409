@@ -23,7 +23,7 @@ export function useDrawerResize(initialWidth: number) {
     }
   }, [])
 
-  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+  const startResize = (event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()
     resizing.current = true
     document.body.style.userSelect = 'none'

@@ -3,6 +3,7 @@ import type { ProjectSummary, UserSummary } from '../../types/task'
 import type { ProjectDocument, ProjectInvitation, ProjectMember, ProjectRole, RolePermission } from '../../types/project'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
+import { SelectDropdown } from '../ui/SelectDropdown'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 
@@ -290,7 +291,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
                 {members.map((member) => {
                   const role = member.role.code
                   const locked = !canManageMembers || changingMemberId === member.id || removingMemberId === member.id || role === 'owner' || member.id === currentUserId
-                  return <div className="member-row" key={member.id}><Avatar user={memberToUserSummary(member)} size={36} /><div><strong>{member.name}</strong><span>{member.email}</span></div><select className={`role-badge role-badge--${role}`} value={role} disabled={locked} onChange={(event) => void changeMemberRole(member.id, event.target.value as ProjectRole)} aria-label={`Vai trò của ${member.name}`}>{(Object.keys(roleLabels) as ProjectRole[]).map((value) => <option value={value} disabled={value === 'owner' || (currentRole !== 'owner' && value === 'manager')} key={value}>{roleLabels[value]}</option>)}</select><button className="member-remove-button" disabled={locked} title={locked ? 'Không thể xóa thành viên này' : `Xóa ${member.name} khỏi dự án`} onClick={() => void removeMember(member.id)} aria-label={`Xóa ${member.name} khỏi dự án`}><Icon name="trash" size={15} /></button></div>
+                  return <div className="member-row" key={member.id}><Avatar user={memberToUserSummary(member)} size={36} /><div><strong>{member.name}</strong><span>{member.email}</span></div><SelectDropdown className={`role-badge role-badge--${role}`} value={role} disabled={locked} onChange={(value) => void changeMemberRole(member.id, value as ProjectRole)} ariaLabel={`Vai trò của ${member.name}`} options={(Object.keys(roleLabels) as ProjectRole[]).map((value) => ({ value, label: roleLabels[value], disabled: value === 'owner' || (currentRole !== 'owner' && value === 'manager') }))} /><button className="member-remove-button" disabled={locked} title={locked ? 'Không thể xóa thành viên này' : `Xóa ${member.name} khỏi dự án`} onClick={() => void removeMember(member.id)} aria-label={`Xóa ${member.name} khỏi dự án`}><Icon name="trash" size={15} /></button></div>
                 })}
               </div>
               {canManageMembers && (
@@ -353,7 +354,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
               <>
                 <p className="invite-member-modal__intro">Gửi lời mời tham gia <strong>{project.name}</strong> qua email.</p>
                 <label>Email người nhận<input autoFocus required type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="email@company.com" /></label>
-                <label className="invite-member-role">Vai trò<select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as ProjectRole)}>{currentRole === 'owner' && <option value="manager">Quản lý</option>}<option value="member">Thành viên</option><option value="viewer">Chỉ xem</option></select></label>
+                <label className="invite-member-role">Vai trò<SelectDropdown value={inviteRole} onChange={(value) => setInviteRole(value as ProjectRole)} ariaLabel="Vai trò thành viên mới" options={[...(currentRole === 'owner' ? [{ value: 'manager', label: 'Quản lý' }] : []), { value: 'member', label: 'Thành viên' }, { value: 'viewer', label: 'Chỉ xem' }]} /></label>
                 {inviteResult?.kind === 'error' && <div className="invitation-result invitation-result--error">{inviteResult.message}</div>}
               </>
             )}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { taskApi } from '../services/taskApi'
 import type { ProjectSummary, TimesheetEntry, TimesheetList } from '../types/task'
 import { Icon } from '../components/ui/Icon'
+import { SelectDropdown } from '../components/ui/SelectDropdown'
 
 type RangeKey = 'today' | 'week' | 'month' | 'all' | 'custom'
 
@@ -109,7 +110,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
         <label className="timesheet-date"><span>Từ ngày</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setRange('custom'); setFrom(event.target.value) }} /></label>
         <span>—</span>
         <label className="timesheet-date"><span>Đến ngày</span><input type="date" value={to} min={from || undefined} onChange={(event) => { setRange('custom'); setTo(event.target.value) }} /></label>
-        <select className="timesheet-project-filter" value={projectId} onChange={(event) => setProjectId(event.target.value)} aria-label="Lọc theo dự án"><option value="">Tất cả dự án</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select>
+        <SelectDropdown className="timesheet-project-filter" value={projectId} onChange={setProjectId} ariaLabel="Lọc theo dự án" options={[{ value: '', label: 'Tất cả dự án' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
         <button className={`timesheet-ot-toggle ${overtimeOnly ? 'active' : ''}`} onClick={() => setOvertimeOnly((value) => !value)} aria-pressed={overtimeOnly}><b>OT</b>Chỉ giờ OT</button>
         <div className="timesheet-total">Tổng cộng: <strong>{formatHours(data.totalMinutes)}</strong>{data.overtimeMinutes > 0 && <small> (OT {formatHours(data.overtimeMinutes)})</small>}</div>
       </section>

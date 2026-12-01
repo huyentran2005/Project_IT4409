@@ -94,12 +94,13 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
         <div className="board-stats"><span><strong>{total}</strong> công việc</span><span><strong>{done}</strong> hoàn thành</span><div className="filter-menu"><button className={`filter-button ${filtersOpen ? 'active' : ''}`} onClick={() => setFiltersOpen((value) => !value)}><Icon name="filter" size={16} />Bộ lọc</button>{filtersOpen && <div className="filter-popover"><strong>Lọc công việc</strong>{filters.map((item) => <button className={filter === item.id ? 'active' : ''} onClick={() => { onFilter(item.id); setFiltersOpen(false) }} key={item.id}>{item.label}<span>{filter === item.id ? '✓' : ''}</span></button>)}</div>}</div></div>
       </section>}
 
-      {activeView === 'board' && <section className="board" aria-label="Bảng Kanban">{columns.map((column) => <BoardColumn column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>}
-      {activeView === 'list' && <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />}
-      {activeView === 'calendar' && <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} />}
-      {activeView === 'progress' && <ProgressView columns={columns} tasks={visibleTasks} />}
-      {activeView === 'activity' && <SystemLogView projectId={board.project.id} />}
-      {activeView === 'evaluation' && <MemberEvaluationView key={board.project.id} projectId={board.project.id} />}
+      {activeView === 'board' ? <section className="board" aria-label="Bảng Kanban">{columns.map((column) => <BoardColumn column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
+        : activeView === 'list' ? <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />
+          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} />
+            : activeView === 'progress' ? <ProgressView columns={columns} tasks={visibleTasks} />
+              : activeView === 'activity' ? <SystemLogView key={`activity-${board.project.id}`} projectId={board.project.id} />
+                : activeView === 'evaluation' ? <MemberEvaluationView key={`evaluation-${board.project.id}`} projectId={board.project.id} />
+                  : null}
       {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
       {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
       <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} />

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectSummary, Task, TimesheetInput } from '../../types/task'
 import { normalizeText } from '../../utils/text'
 import { Icon } from '../ui/Icon'
+import { SelectDropdown } from '../ui/SelectDropdown'
 import { useDrawerResize } from '../../hooks/useDrawerResize'
 
 const todayKey = () => {
@@ -35,6 +36,12 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const combo = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [])
 
   const projectTasks = useMemo(() => tasks.filter((task) => task.projectId === projectId), [tasks, projectId])
   const selectedTask = projectTasks.find((task) => task.id === taskId)
@@ -90,15 +97,12 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label="Đóng" />
-      <aside className="timelog-drawer" style={{ width: `min(${width}px, 100vw)` }} aria-label="Thêm bản ghi timesheet">
+      <aside className="timelog-drawer" style={{ width: `min(${width}px, 100vw)`, '--drawer-width': `min(${width}px, 100vw)` } as React.CSSProperties} aria-label="Thêm bản ghi timesheet" onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
         <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
         <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button><h2>Thêm bản ghi timesheet</h2></header>
         <form className="timelog-form" onSubmit={submit}>
           <label>Dự án <b>*</b>
-            <select value={projectId} onChange={(event) => changeProject(event.target.value)} required>
-              <option value="">— Chọn dự án —</option>
-              {projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
-            </select>
+            <SelectDropdown value={projectId} onChange={changeProject} ariaLabel="Chọn dự án" placeholder="— Chọn dự án —" options={[{ value: '', label: '— Chọn dự án —' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           </label>
           <div className="timelog-field">
             <span className="timelog-label">Ghi giờ cho công việc <b>*</b></span>

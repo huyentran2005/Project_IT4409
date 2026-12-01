@@ -26,10 +26,14 @@ function App() {
   const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const selectedTask = selectedTaskId
+  const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
+  const selectedTaskFromBoard = selectedTaskId
     ? board.columns.flatMap((column) => column.tasks).find((task) => task.id === selectedTaskId)
       ?? allTasks.find((task) => task.id === selectedTaskId && task.projectId !== board.project.id)
     : undefined
+  const selectedTask = selectedTaskFromBoard && selectedTaskDetails?.id === selectedTaskFromBoard.id
+    ? { ...selectedTaskFromBoard, commentItems: selectedTaskDetails.commentItems, comments: selectedTaskDetails.comments, timesheets: selectedTaskDetails.timesheets }
+    : selectedTaskFromBoard
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
   const [pendingTaskMove, setPendingTaskMove] = useState<{ taskId: string; status: TaskStatus } | null>(null)
   const [creating, setCreating] = useState(false)
@@ -43,6 +47,19 @@ function App() {
   const [activeSection, setActiveSection] = useState('Tổng quan')
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
+
+  useEffect(() => {
+    if (!selectedTaskId) {
+      setSelectedTaskDetails(null)
+      return
+    }
+    let active = true
+    setSelectedTaskDetails(null)
+    taskApi.getTask(selectedTaskId)
+      .then((details) => { if (active) setSelectedTaskDetails(details) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [selectedTaskId])
 
   const isTaskOverdue = (task: Task) => {
     const reference = task.completedAt ? new Date(task.completedAt) : new Date()

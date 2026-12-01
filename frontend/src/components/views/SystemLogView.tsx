@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ActivityLog } from '../../types/project'
 import { projectApi } from '../../services/projectApi'
 import { Icon } from '../ui/Icon'
+import { SelectDropdown } from '../ui/SelectDropdown'
 
 const actionLabels: Record<ActivityLog['action'], string> = {
   created: 'Tạo mới', updated: 'Cập nhật', deleted: 'Xóa', logged_time: 'Ghi giờ', meeting_created: 'Meeting',
@@ -58,8 +59,8 @@ export function SystemLogView({ projectId }: { projectId: string }) {
     <section className="system-log-view">
       <header><h2>Nhật ký thay đổi</h2><p>Các hoạt động đã được ghi nhận trong dự án — ai làm gì và khi nào.</p><button className="secondary-button" type="button" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>Làm mới nhật ký</button></header>
       <div className="log-filters">
-        <select value={action} onChange={(event) => setAction(event.target.value)}><option value="all">Mọi hành động</option><option value="created">Tạo mới</option><option value="updated">Cập nhật</option><option value="logged_time">Ghi giờ</option><option value="meeting_created">Meeting</option><option value="deleted">Xóa</option></select>
-        <select value={entity} onChange={(event) => setEntity(event.target.value)}><option value="all">Mọi đối tượng</option><option value="task">Công việc</option><option value="timesheet">Timesheet</option><option value="meeting">Meeting</option><option value="document">Tài liệu</option><option value="member">Thành viên</option></select>
+        <SelectDropdown value={action} onChange={setAction} ariaLabel="Lọc theo hành động" options={[['all', 'Mọi hành động'], ['created', 'Tạo mới'], ['updated', 'Cập nhật'], ['logged_time', 'Ghi giờ'], ['meeting_created', 'Meeting'], ['deleted', 'Xóa']].map(([value, label]) => ({ value, label }))} />
+        <SelectDropdown value={entity} onChange={setEntity} ariaLabel="Lọc theo đối tượng" options={[['all', 'Mọi đối tượng'], ['task', 'Công việc'], ['timesheet', 'Timesheet'], ['meeting', 'Meeting'], ['document', 'Tài liệu'], ['member', 'Thành viên']].map(([value, label]) => ({ value, label }))} />
         <label>Từ ngày<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label>Đến ngày<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>{!loading && !error && <strong>{logs.length} hoạt động</strong>}
       </div>
       <h3>GẦN ĐÂY</h3>

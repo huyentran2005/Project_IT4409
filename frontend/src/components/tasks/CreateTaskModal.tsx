@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CreateTaskInput, TaskPriority, TaskStatus, TaskType, UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
+import { SelectDropdown } from '../ui/SelectDropdown'
 
 const toDateInput = (date: Date) => {
   const offset = date.getTimezoneOffset() * 60_000
@@ -80,7 +81,7 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
         <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>Tạo công việc mới</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close" /></button></div>
         <label>Tiêu đề công việc<input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Hoàn thiện trang đăng nhập" /></label>
         <label className="task-description-field">Mô tả<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Mục tiêu, yêu cầu và kết quả mong đợi của công việc" /></label>
-        <div className="create-modal__fields create-modal__fields--three"><label>Loại<select value={type} onChange={(event) => setType(event.target.value as TaskType)}><option value="task">Task</option><option value="story">Story</option><option value="bug">Bug</option><option value="epic">Epic</option></select></label><label>Ưu tiên<select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}><option value="medium">Trung bình</option><option value="high">Cao</option><option value="urgent">Khẩn cấp</option><option value="low">Thấp</option></select></label><label>Trạng thái<select value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)}><option value="backlog">Cần làm</option><option value="in-progress">Đang làm</option><option value="review">Đang duyệt</option><option value="done">Hoàn thành</option></select></label></div>
+        <div className="create-modal__fields create-modal__fields--three"><label>Loại<SelectDropdown value={type} onChange={(value) => setType(value as TaskType)} ariaLabel="Loại công việc" options={[['task', 'Task'], ['story', 'Story'], ['bug', 'Bug'], ['epic', 'Epic']].map(([value, label]) => ({ value, label }))} /></label><label>Ưu tiên<SelectDropdown value={priority} onChange={(value) => setPriority(value as TaskPriority)} ariaLabel="Mức độ ưu tiên" options={[['medium', 'Trung bình'], ['high', 'Cao'], ['urgent', 'Khẩn cấp'], ['low', 'Thấp']].map(([value, label]) => ({ value, label }))} /></label><label>Trạng thái<SelectDropdown value={status} onChange={(value) => setStatus(value as TaskStatus)} ariaLabel="Trạng thái công việc" options={[['backlog', 'Cần làm'], ['in-progress', 'Đang làm'], ['review', 'Đang duyệt'], ['done', 'Hoàn thành']].map(([value, label]) => ({ value, label }))} /></label></div>
         <fieldset className="assignee-picker" ref={assigneePickerRef}>
           <legend>Người thực hiện <span>(có thể chọn nhiều người)</span></legend>
           <div className="assignee-picker__control">

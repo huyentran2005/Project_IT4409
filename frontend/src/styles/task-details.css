@@ -87,6 +87,73 @@
 .danger-button { height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: #dc3545; color: #fff; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; box-shadow: 0 5px 12px rgba(220, 53, 69, .22); transition: background .15s ease; }
 .danger-button:hover { background: #c82333; }
 
+/* Task drawer refinement */
+.task-drawer {
+  width: min(560px, 94vw);
+  border-left: 1px solid color-mix(in srgb, var(--border) 85%, var(--primary));
+  background: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 94%, var(--primary-soft)) 100%);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+}
+.drawer-resize-handle {
+  position: fixed;
+  top: 0;
+  right: var(--drawer-width);
+  bottom: 0;
+  left: auto;
+  width: 28px;
+  z-index: 5;
+  cursor: col-resize;
+  background: transparent!important;
+  user-select: none;
+  pointer-events: auto;
+}
+.drawer-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .15s ease, box-shadow .15s ease;
+}
+.drawer-resize-handle:hover::after,.drawer-resize-handle:active::after {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
+}
+.task-drawer::-webkit-scrollbar { width: 8px; }
+.task-drawer::-webkit-scrollbar-track { background: transparent; }
+.task-drawer::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--muted) 55%, transparent); background-clip: padding-box; }
+.drawer-header { height: 74px; padding-inline: 30px; background: color-mix(in srgb, var(--surface) 88%, var(--primary-soft)); }
+.drawer-header > span { color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.drawer-content { padding: 31px 32px 42px; }
+.drawer-content h2 { margin: 9px 0 27px; color: var(--text); font-size: 27px; line-height: 1.2; letter-spacing: -.45px; }
+.detail-grid { grid-template-columns: 145px minmax(0, 1fr); column-gap: 20px; row-gap: 18px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.detail-grid > span { align-self: center; color: var(--muted); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.detail-grid > textarea,.detail-grid > .task-property-input { min-width: 0; }
+.detail-grid select,.detail-grid .select-dropdown__trigger { min-height: 46px; height: 46px; border-radius: 12px; background-color: var(--surface); }
+.detail-grid .select-dropdown__menu { width: 100%; }
+.task-property-input { min-height: 88px; padding: 12px 13px; border-radius: 12px; background: var(--surface); }
+.task-property-date { height: 44px; padding-inline: 12px; border-radius: 12px; background: var(--surface); }
+.detail-assignees > span { min-height: 38px; padding: 4px 9px 4px 4px; border-radius: 20px; background: var(--surface); box-shadow: 0 2px 7px rgb(30 43 70 / 7%); }
+.task-property-actions { margin-top: 2px; }
+.task-property-actions button { min-height: 42px; padding-inline: 16px; border-radius: 11px; }
+.task-detail-tabs { margin-top: 30px; }
+.timesheet-toolbar { margin-top: 16px; }
+.comment-form { border-radius: 13px; }
+
+/* The floating assistant should stay behind drawers and modals. */
+.project-chat { z-index: 35; }
+
+@media (max-width: 650px) {
+  .drawer-content { padding: 24px 18px 34px; }
+  .detail-grid { grid-template-columns: 1fr; row-gap: 8px; padding: 18px; }
+  .detail-grid > span { margin-top: 8px; }
+  .task-property-actions { grid-column: 1; }
+}
+
 @media (max-width:650px) {
   .board { min-width: 1040px; grid-template-columns: repeat(4,minmax(245px,1fr)); }
   .task-card__detail { grid-template-columns: 125px minmax(0,1fr); }
