@@ -46,8 +46,11 @@ export interface TimesheetInput {
 
 export interface TimesheetList {
   entries: TimesheetEntry[]
+  /** Tính trên toàn bộ kết quả lọc, không chỉ trang đang tải. */
   totalMinutes: number
   overtimeMinutes: number
+  totalEntries: number
+  hasMore: boolean
 }
 
 export interface TimesheetSummary {
@@ -93,6 +96,10 @@ export interface Task {
   comments: number
   attachments: number
   checklist: { completed: number; total: number }
+  /** Tổng giờ đã log (phút) và theo từng người (userId -> phút): Board chỉ nhận số liệu tổng hợp. */
+  loggedMinutes: number
+  loggedByUser: Record<string, number>
+  /** Chỉ được nạp khi mở chi tiết công việc (TaskDrawer). */
   timesheets: TimesheetEntry[]
   commentItems: TaskComment[]
 }

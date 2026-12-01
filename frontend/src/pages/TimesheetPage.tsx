@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { taskApi } from '../services/taskApi'
-import type { TimesheetEntry, TimesheetList } from '../types/task'
+import type { ProjectSummary, TimesheetEntry, TimesheetList } from '../types/task'
 import { Icon } from '../components/ui/Icon'
 
 type RangeKey = 'today' | 'week' | 'month' | 'all' | 'custom'
@@ -27,16 +27,21 @@ function presetRange(range: RangeKey): { from: string; to: string } {
 interface TimesheetPageProps {
   /** Tăng lên mỗi khi có bản ghi mới để tải lại danh sách. */
   version: number
+  projects: ProjectSummary[]
   onAdd: () => void
 }
 
-export function TimesheetPage({ version, onAdd }: TimesheetPageProps) {
+const PAGE_SIZE = 200
+
+export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) {
   const [tab, setTab] = useState<'log' | 'chart'>('log')
   const [range, setRange] = useState<RangeKey>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [overtimeOnly, setOvertimeOnly] = useState(false)
-  const [data, setData] = useState<TimesheetList>({ entries: [], totalMinutes: 0, overtimeMinutes: 0 })
+  const [data, setData] = useState<TimesheetList>({ entries: [], totalMinutes: 0, overtimeMinutes: 0, totalEntries: 0, hasMore: false })
+  const [projectId, setProjectId] = useState('')
+  const [loadingMore, setLoadingMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -47,11 +52,20 @@ export function TimesheetPage({ version, onAdd }: TimesheetPageProps) {
   }
 
   const load = useCallback(() => {
-    taskApi.listMyTimesheets({ dateFrom: from || undefined, dateTo: to || undefined, overtimeOnly })
+    taskApi.listMyTimesheets({ dateFrom: from || undefined, dateTo: to || undefined, overtimeOnly, projectId: projectId || undefined, limit: PAGE_SIZE })
       .then((result) => { setData(result); setError('') })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Không tải được timesheet.'))
       .finally(() => setLoading(false))
-  }, [from, to, overtimeOnly])
+  }, [from, to, overtimeOnly, projectId])
+
+  // Dữ liệu lớn: tải thêm từng trang thay vì kéo toàn bộ về một lần
+  const loadMore = () => {
+    setLoadingMore(true)
+    taskApi.listMyTimesheets({ dateFrom: from || undefined, dateTo: to || undefined, overtimeOnly, projectId: projectId || undefined, limit: PAGE_SIZE, offset: data.entries.length })
+      .then((result) => setData((current) => ({ ...result, entries: [...current.entries, ...result.entries] })))
+      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Không tải thêm được.'))
+      .finally(() => setLoadingMore(false))
+  }
 
   useEffect(() => { load() }, [load, version, reloadKey])
 
@@ -95,6 +109,7 @@ export function TimesheetPage({ version, onAdd }: TimesheetPageProps) {
         <label className="timesheet-date"><span>Từ ngày</span><input type="date" value={from} max={to || undefined} onChange={(event) => { setRange('custom'); setFrom(event.target.value) }} /></label>
         <span>—</span>
         <label className="timesheet-date"><span>Đến ngày</span><input type="date" value={to} min={from || undefined} onChange={(event) => { setRange('custom'); setTo(event.target.value) }} /></label>
+        <select className="timesheet-project-filter" value={projectId} onChange={(event) => setProjectId(event.target.value)} aria-label="Lọc theo dự án"><option value="">Tất cả dự án</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select>
         <button className={`timesheet-ot-toggle ${overtimeOnly ? 'active' : ''}`} onClick={() => setOvertimeOnly((value) => !value)} aria-pressed={overtimeOnly}><b>OT</b>Chỉ giờ OT</button>
         <div className="timesheet-total">Tổng cộng: <strong>{formatHours(data.totalMinutes)}</strong>{data.overtimeMinutes > 0 && <small> (OT {formatHours(data.overtimeMinutes)})</small>}</div>
       </section>
@@ -122,6 +137,8 @@ export function TimesheetPage({ version, onAdd }: TimesheetPageProps) {
           </section>
         )
       })}
+
+      {data.hasMore && <button className="secondary-button timesheet-load-more" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Đang tải...' : `Tải thêm (${data.entries.length}/${data.totalEntries})`}</button>}
 
       {tab === 'chart' && chartDays.length > 0 && (
         <section className="dashboard-panel timesheet-chart-panel">

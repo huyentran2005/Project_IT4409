@@ -12,7 +12,7 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -58,20 +58,30 @@ def read_my_timesheets(
     date_to: date | None = None,
     overtime_only: bool = False,
     project_id: uuid.UUID | None = None,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     return svc.list_my_time_entries(
-        db, user=user, date_from=date_from, date_to=date_to, overtime_only=overtime_only, project_id=project_id
+        db, user=user, date_from=date_from, date_to=date_to, overtime_only=overtime_only,
+        project_id=project_id, limit=limit, offset=offset,
     )
 
 
 @router.get("/tasks/{task_id}/timesheets", response_model=list[TimesheetEntrySchema])
-def read_task_timesheets(task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def read_task_timesheets(
+    task_id: uuid.UUID, limit: int = Query(200, ge=1, le=500),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
     try:
-        return svc.list_task_time_entries(db, task_id=task_id, user=user)
+        return svc.list_task_time_entries(db, task_id=task_id, user=user, limit=limit)
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/tasks/{task_id}/timesheets", response_model=TimesheetEntrySchema, status_code=status.HTTP_201_CREATED)
@@ -85,7 +95,11 @@ def create_task_timesheet(
     try:
         return svc.create_time_entry(db, task_id=task_id, user=user, payload=payload, client_ip=_ip(request))
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.delete("/timesheets/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -95,16 +109,27 @@ def remove_timesheet(
     try:
         svc.delete_time_entry(db, entry_id=entry_id, user=user, client_ip=_ip(request))
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/tasks/{task_id}/comments", response_model=list[TaskCommentSchema])
-def read_task_comments(task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def read_task_comments(
+    task_id: uuid.UUID, limit: int = Query(200, ge=1, le=500),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
     try:
-        return svc.list_comments(db, task_id=task_id, user=user)
+        return svc.list_comments(db, task_id=task_id, user=user, limit=limit)
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/tasks/{task_id}/comments", response_model=TaskCommentSchema, status_code=status.HTTP_201_CREATED)
@@ -114,7 +139,11 @@ def create_task_comment(
     try:
         return svc.create_comment(db, task_id=task_id, user=user, payload=payload)
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -122,5 +151,9 @@ def remove_comment(comment_id: uuid.UUID, db: Session = Depends(get_db), user: U
     try:
         svc.delete_comment(db, comment_id=comment_id, user=user)
     except TaskServiceError as exc:
+        db.rollback()
         raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
     return Response(status_code=status.HTTP_204_NO_CONTENT)

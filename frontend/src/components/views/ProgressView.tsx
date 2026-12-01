@@ -5,10 +5,10 @@ export function ProgressView({ columns, tasks }: { columns: BoardColumn[]; tasks
   const total = tasks.length
   const done = tasks.filter((task) => task.status === 'done').length
   const completion = total ? Math.round(done / total * 100) : 0
-  const loggedMinutes = tasks.flatMap((task) => task.timesheets).reduce((sum, entry) => sum + entry.minutes, 0)
+  const loggedMinutes = tasks.reduce((sum, task) => sum + task.loggedMinutes, 0)
   const averageLoggedMinutes = total ? Math.round(loggedMinutes / total) : 0
   const loggedByUser = new Map<string, number>()
-  for (const entry of tasks.flatMap((task) => task.timesheets)) loggedByUser.set(entry.user.id, (loggedByUser.get(entry.user.id) ?? 0) + entry.minutes)
+  for (const task of tasks) for (const [userId, minutes] of Object.entries(task.loggedByUser)) loggedByUser.set(userId, (loggedByUser.get(userId) ?? 0) + minutes)
   const assignees = Array.from(new Map(tasks.flatMap(getTaskAssignees).map((member) => [member.id, member])).values())
 
   return (

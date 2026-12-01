@@ -2,9 +2,11 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
+from sqlalchemy.orm import object_session
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.models.task import Task, TaskComment, TimeEntry
 from app.schemas.user import UserSummary, user_to_summary
+from app.services.task_stats import TaskStats, load_task_stats
 
 TaskStatusLiteral = Literal["backlog", "in-progress", "review", "done"]
 TaskPriorityLiteral = Literal["urgent", "high", "medium", "low"]
@@ -153,6 +155,9 @@ class TaskResponse(BaseModel):
     comments: int = 0
     attachments: int = 0
     checklist: ChecklistSummary = Field(default_factory=ChecklistSummary)
+    # Tổng hợp (luôn có). Danh sách chi tiết bên dưới chỉ có khi gọi API chi tiết/được truyền vào.
+    loggedMinutes: int = 0
+    loggedByUser: dict[str, int] = Field(default_factory=dict)
     timesheets: list[TimesheetEntrySchema] = Field(default_factory=list)
     commentItems: list[TaskCommentSchema] = Field(default_factory=list)
 
@@ -178,8 +183,6 @@ class UpdateTaskRequest(BaseModel):
         for field in self.model_fields_set - {"reviewerId"}:
             if getattr(self, field) is None:
                 raise ValueError(f"{field} không được để null")
-        if self.startDate and self.endDate and self.endDate < self.startDate:
-            raise ValueError("Ngày kết thúc không được trước ngày bắt đầu")
         return self
 
 
@@ -260,6 +263,7 @@ def task_to_response(
     status_code: str | None = None,
     timesheets: list[TimesheetEntrySchema] | None = None,
     comments: list[TaskCommentSchema] | None = None,
+    stats: TaskStats | None = None,
 ) -> TaskResponse:
     resolved_project_key = (
         project_key or (task.project.key if task.project else "TASK")
@@ -271,16 +275,12 @@ def task_to_response(
         if link.user is not None
     ]
     reviewer = user_to_summary(task.reviewer) if task.reviewer else None
-    response_comments = comments
-    if response_comments is None:
-        response_comments = [
-            comment_to_response(item)
-            for item in task.comment_entries
-            if item.deleted_at is None
-        ]
-    response_timesheets = timesheets
-    if response_timesheets is None:
-        response_timesheets = [time_entry_to_response(item) for item in task.time_entries]
+    if stats is None:
+        # Task đơn lẻ (move/properties/detail): 2 truy vấn GROUP BY, không nạp toàn bộ bản ghi.
+        session = object_session(task)
+        stats = load_task_stats(session, [task.id]) if session is not None else TaskStats()
+    response_comments = comments or []
+    response_timesheets = timesheets or []
 
     return TaskResponse(
         id=str(task.id),
@@ -301,9 +301,11 @@ def task_to_response(
         completedAt=utc_iso(task.completed_at) if task.completed_at else None,
         overdueReason=task.overdue_reason,
         acceptanceResult=task.acceptance_result,
-        comments=len(response_comments),
+        comments=stats.comments_of(task.id),
         attachments=0,
         checklist=ChecklistSummary(completed=0, total=0),
+        loggedMinutes=stats.logged_total(task.id),
+        loggedByUser=stats.logged_by_user(task.id),
         timesheets=response_timesheets,
         commentItems=response_comments,
     )

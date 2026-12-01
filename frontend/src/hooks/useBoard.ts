@@ -261,15 +261,29 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
 
   const logTime = async (taskId: string, input: TimesheetInput): Promise<TimesheetEntry> => {
     const entry = await taskApi.logTime(taskId, input)
-    updateTask(taskId, (task) => ({ ...task, timesheets: [entry, ...task.timesheets] }))
+    updateTask(taskId, (task) => ({
+      ...task,
+      timesheets: [entry, ...task.timesheets],
+      loggedMinutes: task.loggedMinutes + entry.minutes,
+      loggedByUser: { ...task.loggedByUser, [entry.user.id]: (task.loggedByUser[entry.user.id] ?? 0) + entry.minutes },
+    }))
     return entry
   }
   const removeTimesheet = async (taskId: string, entryId: string) => {
     await taskApi.deleteTimesheet(entryId)
-    updateTask(taskId, (task) => ({ ...task, timesheets: task.timesheets.filter((entry) => entry.id !== entryId) }))
+    updateTask(taskId, (task) => {
+      const removed = task.timesheets.find((entry) => entry.id === entryId)
+      if (!removed) return task
+      return {
+        ...task,
+        timesheets: task.timesheets.filter((entry) => entry.id !== entryId),
+        loggedMinutes: Math.max(task.loggedMinutes - removed.minutes, 0),
+        loggedByUser: { ...task.loggedByUser, [removed.user.id]: Math.max((task.loggedByUser[removed.user.id] ?? 0) - removed.minutes, 0) },
+      }
+    })
   }
-  const addComment = async (taskId: string, body: string): Promise<TaskComment> => {
-    const comment = await taskApi.addComment(taskId, body)
+  const addComment = async (taskId: string, body: string, mentionIds: string[] = []): Promise<TaskComment> => {
+    const comment = await taskApi.addComment(taskId, body, mentionIds)
     updateTask(taskId, (task) => ({ ...task, comments: task.comments + 1, commentItems: [...task.commentItems, comment] }))
     return comment
   }

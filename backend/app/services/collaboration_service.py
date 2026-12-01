@@ -9,6 +9,7 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models.collaboration import Comment, TimeEntry
@@ -25,7 +26,8 @@ from app.schemas.collaboration import (
 from app.schemas.task import TaskCommentSchema, TimesheetEntrySchema
 from app.schemas.user import user_to_summary
 from app.services.auth_service import sanitize_ip
-from app.services.notification_service import notify_task
+from app.services.notification_service import notify_mentions, notify_task
+from app.services.task_stats import minutes_expr
 from app.services.task_service import TaskServiceError, check_task_manage_permission
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -134,45 +136,42 @@ def _log(db: Session, *, project_id, actor, entity_type, entity_id, action, desc
     )
 
 
-# nạp sẵn cho Board / TaskResponse
-def load_task_collaboration(
-    db: Session, tasks: list[Task], project: Project
-) -> tuple[dict[uuid.UUID, list[TimesheetEntrySchema]], dict[uuid.UUID, list[TaskCommentSchema]]]:
-    """Nạp timesheet và bình luận cho cả danh sách task bằng 2 truy vấn."""
-    ids = [t.id for t in tasks]
-    timesheets: dict[uuid.UUID, list[TimesheetEntrySchema]] = {i: [] for i in ids}
-    comments: dict[uuid.UUID, list[TaskCommentSchema]] = {i: [] for i in ids}
-    if not ids:
-        return timesheets, comments
-    task_by_id = {t.id: t for t in tasks}
+# nạp chi tiết cho MỘT task (mở TaskDrawer). Giới hạn số dòng để task có hàng nghìn bản ghi vẫn nhanh.
+DEFAULT_DETAIL_LIMIT = 200
 
+
+def _load_task_timesheets(db: Session, task: Task, project: Project, limit: int) -> list[TimesheetEntrySchema]:
     rows = (
         db.query(TimeEntry, User)
         .join(User, User.id == TimeEntry.user_id)
-        .filter(TimeEntry.task_id.in_(ids))
+        .filter(TimeEntry.task_id == task.id)
         .order_by(TimeEntry.started_at.desc())
+        .limit(limit)
         .all()
     )
-    for entry, user in rows:
-        timesheets[entry.task_id].append(_entry_schema(entry, user, task_by_id[entry.task_id], project))
+    return [_entry_schema(entry, user, task, project) for entry, user in rows]
 
-    crows = (
+
+def _load_task_comments(db: Session, task: Task, limit: int) -> list[TaskCommentSchema]:
+    # lấy `limit` bình luận MỚI NHẤT rồi đảo lại theo thứ tự thời gian tăng dần để hiển thị
+    rows = (
         db.query(Comment, User)
         .join(User, User.id == Comment.author_id)
-        .filter(Comment.task_id.in_(ids), Comment.deleted_at.is_(None))
-        .order_by(Comment.created_at.asc())
+        .filter(Comment.task_id == task.id, Comment.deleted_at.is_(None))
+        .order_by(Comment.created_at.desc())
+        .limit(limit)
         .all()
     )
-    for comment, author in crows:
-        comments[comment.task_id].append(_comment_schema(comment, author))
-    return timesheets, comments
+    return [_comment_schema(comment, author) for comment, author in reversed(rows)]
 
 
 # ---------------------------------------------------------------------- timesheet
-def list_task_time_entries(db: Session, *, task_id: uuid.UUID, user: User) -> list[TimesheetEntrySchema]:
+def list_task_time_entries(
+    db: Session, *, task_id: uuid.UUID, user: User, limit: int = DEFAULT_DETAIL_LIMIT
+) -> list[TimesheetEntrySchema]:
     task = _get_task(db, task_id)
     project = _ensure_member(db, task.project_id, user)
-    return load_task_collaboration(db, [task], project)[0][task.id]
+    return _load_task_timesheets(db, task, project, limit)
 
 
 def create_time_entry(
@@ -243,32 +242,53 @@ def list_my_time_entries(
     date_to: date | None = None,
     overtime_only: bool = False,
     project_id: uuid.UUID | None = None,
+    limit: int = 200,
+    offset: int = 0,
 ) -> TimesheetListResponse:
-    q = (
+    """Nhật ký giờ làm của tôi, phân trang. Tổng giờ/OT/số dòng tính bằng SQL trên TOÀN BỘ kết quả lọc."""
+    filters = [
+        TimeEntry.user_id == user.id,
+        Task.deleted_at.is_(None),
+        Project.deleted_at.is_(None),
+    ]
+    if date_from:
+        filters.append(TimeEntry.started_at >= _day_bounds(date_from))
+    if date_to:
+        filters.append(TimeEntry.started_at < _day_bounds(date_to + timedelta(days=1)))
+    if overtime_only:
+        filters.append(TimeEntry.is_overtime.is_(True))
+    if project_id:
+        filters.append(TimeEntry.project_id == project_id)
+
+    minutes = minutes_expr(db)
+    total_entries, total_minutes, overtime_minutes = (
+        db.query(
+            func.count(TimeEntry.id),
+            func.coalesce(func.sum(minutes), 0),
+            func.coalesce(func.sum(case((TimeEntry.is_overtime.is_(True), minutes), else_=0)), 0),
+        )
+        .join(Task, Task.id == TimeEntry.task_id)
+        .join(Project, Project.id == TimeEntry.project_id)
+        .filter(*filters)
+        .one()
+    )
+
+    rows = (
         db.query(TimeEntry, Task, Project)
         .join(Task, Task.id == TimeEntry.task_id)
         .join(Project, Project.id == TimeEntry.project_id)
-        .filter(
-            TimeEntry.user_id == user.id,
-            Task.deleted_at.is_(None),
-            Project.deleted_at.is_(None),
-        )
+        .filter(*filters)
+        .order_by(TimeEntry.started_at.desc(), TimeEntry.id)
+        .offset(offset)
+        .limit(limit)
+        .all()
     )
-    if date_from:
-        q = q.filter(TimeEntry.started_at >= _day_bounds(date_from))
-    if date_to:
-        q = q.filter(TimeEntry.started_at < _day_bounds(date_to + timedelta(days=1)))
-    if overtime_only:
-        q = q.filter(TimeEntry.is_overtime.is_(True))
-    if project_id:
-        q = q.filter(TimeEntry.project_id == project_id)
-    rows = q.order_by(TimeEntry.started_at.desc()).all()
-
-    entries = [_entry_schema(e, user, t, p) for e, t, p in rows]
     return TimesheetListResponse(
-        entries=entries,
-        totalMinutes=sum(e.minutes for e in entries),
-        overtimeMinutes=sum(e.minutes for e in entries if e.isOvertime),
+        entries=[_entry_schema(e, user, t, p) for e, t, p in rows],
+        totalMinutes=int(total_minutes),
+        overtimeMinutes=int(overtime_minutes),
+        totalEntries=int(total_entries),
+        hasMore=offset + len(rows) < int(total_entries),
     )
 
 
@@ -306,10 +326,12 @@ def my_time_summary(db: Session, *, user: User, today: date | None = None) -> Ti
 
 
 # ------------------------------------------------------------------- bình luận
-def list_comments(db: Session, *, task_id: uuid.UUID, user: User) -> list[TaskCommentSchema]:
+def list_comments(
+    db: Session, *, task_id: uuid.UUID, user: User, limit: int = DEFAULT_DETAIL_LIMIT
+) -> list[TaskCommentSchema]:
     task = _get_task(db, task_id)
-    project = _ensure_member(db, task.project_id, user)
-    return load_task_collaboration(db, [task], project)[1][task.id]
+    _ensure_member(db, task.project_id, user)
+    return _load_task_comments(db, task, limit)
 
 
 def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: CommentCreate) -> TaskCommentSchema:
@@ -325,8 +347,12 @@ def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: Comm
         )
         if not parent:
             raise TaskServiceError("bad_request", "Bình luận được trả lời không tồn tại.")
-    comment = Comment(task_id=task.id, author_id=user.id, parent_id=payload.parentId, body=payload.body)
+    comment = Comment(
+        task_id=task.id, author_id=user.id, parent_id=payload.parentId, body=payload.body,
+        created_at=datetime.now(timezone.utc),
+    )
     db.add(comment)
+    db.flush()
     _log(
         db,
         project_id=task.project_id,
@@ -338,10 +364,13 @@ def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: Comm
         changes={"comment": {"old": None, "new": {"id": str(comment.id), "body": comment.body}}},
         ip=None,
     )
-    notify_task(db, task, user, "task_comment")
-    db.commit()
+    # @nhắc tên: người được nhắc nhận thông báo riêng (và không nhận thêm thông báo "bình luận" chung)
+    mentioned = notify_mentions(db, task, user, payload.mentionIds)
+    notify_task(db, task, user, "task_comment", skip_user_ids=mentioned)
     db.refresh(comment)
-    return _comment_schema(comment, user)
+    result = _comment_schema(comment, user)
+    db.commit()
+    return result
 
 
 def delete_comment(db: Session, *, comment_id: uuid.UUID, user: User) -> None:

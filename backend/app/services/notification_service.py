@@ -29,8 +29,12 @@ def visible_notifications(db: Session, user_id: uuid.UUID):
     )
 
 
-def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict | None = None):
-    """Thêm thông báo vào giao dịch của thao tác task; không commit riêng."""
+def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict | None = None,
+                skip_user_ids: set | None = None):
+    """Thêm thông báo vào giao dịch của thao tác task; không commit riêng.
+
+    skip_user_ids: người đã nhận thông báo riêng (vd. được @nhắc tên) nên không gửi thêm lần nữa.
+    """
     changes = changes or {}
     recipients = {task.reporter_id, task.reviewer_id, *(link.user_id for link in task.assignee_links)} - {None, actor.id}
     for field in ("assigneeIds", "reviewerId"):
@@ -39,6 +43,7 @@ def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict 
             if value:
                 recipients.add(uuid.UUID(str(value)))
     recipients.discard(actor.id)
+    recipients -= set(skip_user_ids or ())
     if not recipients:
         return
     users = db.query(User).filter(
@@ -74,3 +79,30 @@ def notify_task(db: Session, task: Task, actor: User, event: str, changes: dict 
             payload={"taskId": str(task.id), "taskKey": key, "taskTitle": task.title,
                      "projectName": task.project.name, "taskDeleted": event == "task_deleted"},
         ))
+
+
+def notify_mentions(db: Session, task: Task, actor: User, user_ids) -> set[uuid.UUID]:
+    """Thông báo cho những người được @nhắc tên trong bình luận.
+
+    Chỉ gửi cho thành viên đang hoạt động có quyền xem dự án (id lạ/người ngoài dự án bị bỏ qua)
+    và không bật tắt thông báo trong ứng dụng. Trả về tập user_id đã được thông báo.
+    """
+    ids = set(user_ids) - {actor.id}
+    if not ids:
+        return set()
+    users = db.query(User).filter(
+        User.id.in_(ids), User.is_active.is_(True), User.deleted_at.is_(None),
+        exists(viewable_projects(User.id).where(ProjectMember.project_id == task.project_id)),
+        ~exists(select(NotificationSettings.user_id).where(
+            NotificationSettings.user_id == User.id, NotificationSettings.in_app_enabled.is_(False)
+        )),
+    ).all()
+    key = f"{task.project.key.upper()}-{task.number}"
+    for user in users:
+        db.add(Notification(
+            user_id=user.id, project_id=task.project_id, actor_id=actor.id, type="task_mention",
+            title=f"{actor.full_name} đã nhắc đến bạn trong bình luận · {key}"[:200],
+            payload={"taskId": str(task.id), "taskKey": key, "taskTitle": task.title,
+                     "projectName": task.project.name, "taskDeleted": False},
+        ))
+    return {user.id for user in users}

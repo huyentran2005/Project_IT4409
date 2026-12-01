@@ -330,12 +330,19 @@ def delete_document(
     access: ProjectAccess = Depends(project_permission("document.manage")),
     db: Session = Depends(get_db),
 ):
-    """Xóa mềm (đặt deleted_at). File trên MinIO được giữ lại để có thể khôi phục."""
+    """Xóa tài liệu: đánh dấu deleted_at (giữ lịch sử), đồng thời xóa file gốc/bản đã xử lý trên MinIO
+    và dữ liệu vector (Qdrant) để chatbot không còn trả lời từ tài liệu đã xóa."""
     doc = _get_document(db, access, document_id)
     doc.deleted_at = datetime.now(ZoneInfo("UTC"))
     doc.updated_by = access.user.id
     _log_activity(db, access, "document", doc.id, "deleted", f"đã xóa tài liệu · {doc.name}")
+    object_keys = [k for k in (doc.object_key, doc.processed_object_key) if k]
     db.commit()
+    for key in object_keys:
+        try:
+            storage.remove_object(key)
+        except Exception:
+            logger.exception("Could not remove %s from MinIO", key)
     try:
         vector_store.delete_source(
             f"project-document:{doc.id}", project_collection_name(str(doc.project_id))

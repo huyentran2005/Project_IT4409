@@ -6,6 +6,7 @@ import { ReviewerPicker } from './ReviewerPicker'
 import { AssigneePicker } from './AssigneePicker'
 import { getStoredUser } from '../../utils/session'
 import { useDrawerResize } from '../../hooks/useDrawerResize'
+import { escapeRegExp, normalizeText } from '../../utils/text'
 
 const statusOptions: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Cần làm' },
@@ -30,7 +31,7 @@ interface TaskDrawerProps {
   onDelete: () => Promise<boolean>
   onLogTime: (input: TimesheetInput) => Promise<boolean>
   onDeleteTime: (entryId: string) => Promise<boolean>
-  onAddComment: (body: string) => Promise<boolean>
+  onAddComment: (body: string, mentionIds: string[]) => Promise<boolean>
   onDeleteComment: (commentId: string) => Promise<boolean>
 }
 
@@ -56,6 +57,45 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   const [overtime, setOvertime] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  // @nhắc tên: gõ @ để mở danh sách thành viên, lọc không phân biệt dấu/hoa thường
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const commentRef = useRef<HTMLTextAreaElement>(null)
+  const mentionCandidates = mention
+    ? members.filter((member) => member.id !== currentUser.id && normalizeText(`${member.name} ${member.email}`).includes(normalizeText(mention.query.trim()))).slice(0, 6)
+    : []
+  const onCommentChange = (value: string, caret: number) => {
+    setCommentBody(value)
+    const before = value.slice(0, caret)
+    const at = before.lastIndexOf('@')
+    const query = at >= 0 ? before.slice(at + 1) : ''
+    if (at >= 0 && (at === 0 || /\s/.test(before[at - 1])) && query.length <= 30 && !/[@\n]/.test(query)) {
+      setMention({ start: at, query })
+      setMentionIndex(0)
+    } else setMention(null)
+  }
+  const pickMention = (member: UserSummary) => {
+    const caret = commentRef.current?.selectionStart ?? commentBody.length
+    if (!mention) return
+    const inserted = `@${member.name} `
+    setCommentBody(commentBody.slice(0, mention.start) + inserted + commentBody.slice(caret))
+    setMention(null)
+    const position = mention.start + inserted.length
+    window.requestAnimationFrame(() => { commentRef.current?.focus(); commentRef.current?.setSelectionRange(position, position) })
+  }
+  const onCommentKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!mention || !mentionCandidates.length) return
+    if (event.key === 'ArrowDown') { event.preventDefault(); setMentionIndex((value) => (value + 1) % mentionCandidates.length) }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setMentionIndex((value) => (value - 1 + mentionCandidates.length) % mentionCandidates.length) }
+    else if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); pickMention(mentionCandidates[mentionIndex]) }
+    else if (event.key === 'Escape') setMention(null)
+  }
+  const renderCommentBody = (body: string) => {
+    const names = members.map((member) => member.name).filter(Boolean).sort((a, b) => b.length - a.length)
+    if (!names.length) return body
+    const pattern = new RegExp(`(@(?:${names.map(escapeRegExp).join('|')}))`, 'g')
+    return body.split(pattern).map((part, index) => index % 2 === 1 ? <span className="mention" key={index}>{part}</span> : part)
+  }
   const [description, setDescription] = useState(task.description)
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [assigneeIds, setAssigneeIds] = useState(() => getTaskAssignees(task).map((member) => member.id))
@@ -63,7 +103,7 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   const [taskEndDate, setTaskEndDate] = useState(task.endDate)
   const [overdueReason, setOverdueReason] = useState(task.overdueReason ?? '')
   const [acceptanceResult, setAcceptanceResult] = useState(task.acceptanceResult ?? '')
-  const totalMinutes = task.timesheets.reduce((sum, entry) => sum + entry.minutes, 0)
+  const totalMinutes = task.loggedMinutes
   const overdueReference = task.completedAt ? new Date(task.completedAt) : new Date()
   const isOverdue = overdueReference > new Date(`${taskEndDate}T23:59:59`)
   const originalAssigneeIds = getTaskAssignees(task).map((member) => member.id)
@@ -121,7 +161,8 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
     event.preventDefault()
     if (!commentBody.trim()) return
     void runAction(async () => {
-      if (!await onAddComment(commentBody.trim())) return false
+      const mentionIds = members.filter((member) => member.id !== currentUser.id && commentBody.includes(`@${member.name}`)).map((member) => member.id)
+      if (!await onAddComment(commentBody.trim(), mentionIds)) return false
       setCommentBody('')
       return true
     })
@@ -167,9 +208,9 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
           </section>}
 
           {activeTab === 'comments' && <section className="comment-section">
-            <form className="comment-form" onSubmit={submitComment}><Avatar user={currentUser} size={31} /><textarea value={commentBody} onChange={(event) => setCommentBody(event.target.value)} placeholder="Viết bình luận..." /><button className="primary-button" type="submit" disabled={!commentBody.trim() || busy}>Gửi</button></form>
+            <form className="comment-form" onSubmit={submitComment}><Avatar user={currentUser} size={31} /><div className="comment-input">{mention && mentionCandidates.length > 0 && <ul className="mention-popover" role="listbox" aria-label="Nhắc đến thành viên">{mentionCandidates.map((member, index) => <li key={member.id} role="option" aria-selected={index === mentionIndex} className={index === mentionIndex ? 'active' : ''} onPointerDown={(event) => { event.preventDefault(); pickMention(member) }} onMouseEnter={() => setMentionIndex(index)}><Avatar user={member} size={22} /><span>{member.name}</span><small>{member.email}</small></li>)}</ul>}<textarea ref={commentRef} value={commentBody} onChange={(event) => onCommentChange(event.target.value, event.target.selectionStart)} onKeyDown={onCommentKey} placeholder="Viết bình luận... gõ @ để nhắc đến thành viên" /></div><button className="primary-button" type="submit" disabled={!commentBody.trim() || busy}>Gửi</button></form>
             {actionError && <p className="auth-error" role="alert">{actionError}</p>}
-            <div className="comment-list">{task.commentItems.map((comment) => <article key={comment.id}><Avatar user={comment.author} size={32} /><div><header><strong>{comment.author.name}</strong><time>{formatDate(comment.createdAt)} · {formatTime(comment.createdAt)}</time></header><p>{comment.body}</p></div>{comment.author.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeComment(comment.id)} aria-label="Xóa bình luận" disabled={busy}><Icon name="trash" size={15} /></button>}</article>)}{!task.commentItems.length && <div className="empty-timesheet">Chưa có bình luận nào.</div>}</div>
+            <div className="comment-list">{task.commentItems.map((comment) => <article key={comment.id}><Avatar user={comment.author} size={32} /><div><header><strong>{comment.author.name}</strong><time>{formatDate(comment.createdAt)} · {formatTime(comment.createdAt)}</time></header><p>{renderCommentBody(comment.body)}</p></div>{comment.author.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeComment(comment.id)} aria-label="Xóa bình luận" disabled={busy}><Icon name="trash" size={15} /></button>}</article>)}{!task.commentItems.length && <div className="empty-timesheet">Chưa có bình luận nào.</div>}</div>
           </section>}
         </fieldset>
       </aside>

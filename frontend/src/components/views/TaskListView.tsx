@@ -17,7 +17,7 @@ export function TaskListView({ tasks, onOpenTask }: { tasks: Task[]; onOpenTask:
           <span><i className={`status-pill status-pill--${task.status}`}>{statusLabels[task.status]}</i></span>
           <span>{assignees.length ? <span className="list-assignee"><span className="task-assignee-stack">{assignees.slice(0, 2).map((member) => <Avatar user={member} size={27} key={member.id} />)}</span><span>{assignees.map((member) => member.name).join(', ')}</span></span> : 'Chưa giao'}</span>
           <span className="list-date"><Icon name="calendar" size={14} />{new Intl.DateTimeFormat('vi-VN').format(new Date(task.startDate))} – {new Intl.DateTimeFormat('vi-VN').format(new Date(task.endDate))}</span>
-          <strong>{formatDuration(task.timesheets.reduce((sum, entry) => sum + entry.minutes, 0))}</strong>
+          <strong>{formatDuration(task.loggedMinutes)}</strong>
         </button>
       )})}
       {!tasks.length && <div className="view-empty">Không có công việc phù hợp với bộ lọc.</div>}

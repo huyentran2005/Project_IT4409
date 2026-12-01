@@ -46,10 +46,11 @@ interface ProjectSettingsDrawerProps {
   onMembersChange: (members: UserSummary[]) => void
   onUpload: (file: File) => Promise<void>
   onDownload?: (document: ProjectDocument) => Promise<void>
+  onDelete?: (document: ProjectDocument) => Promise<void>
   onClose: () => void
 }
 
-export function ProjectSettingsDrawer({ project, documents, onMembersChange, onUpload, onDownload, onClose }: ProjectSettingsDrawerProps) {
+export function ProjectSettingsDrawer({ project, documents, onMembersChange, onUpload, onDownload, onDelete, onClose }: ProjectSettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('members')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
@@ -159,6 +160,15 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
   const download = async (document: ProjectDocument) => {
     setDocumentError('')
     try { await onDownload?.(document) } catch (reason) { setDocumentError(reason instanceof Error ? reason.message : 'Không thể tải tệp xuống.') }
+  }
+  const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null)
+  const removeDocument = async (document: ProjectDocument) => {
+    if (!window.confirm(`Xóa tài liệu “${document.name}”? Tệp sẽ bị xóa khỏi kho lưu trữ và chatbot không còn dùng tài liệu này.`)) return
+    setDocumentError('')
+    setDeletingDocumentId(document.id)
+    try { await onDelete?.(document) } catch (reason) {
+      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : 'Không thể xóa tài liệu.'}`)
+    } finally { setDeletingDocumentId(null) }
   }
   const retryProcessing = async (document: ProjectDocument) => {
     setDocumentError('')
@@ -315,7 +325,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
               <div className="document-list">
                {documents.map((document) => {
                  const processingLabels = { uploaded: 'Đã tải lên', queued: 'Đang chờ xử lý', processing: 'Đang xử lý', completed: 'Đã xử lý', failed: 'Xử lý lỗi', unsupported: 'Chưa hỗ trợ xử lý' }
-                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? 'Đang gửi lại...' : 'Thử xử lý lại'}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>Tải xuống</button></>}</span></div><time>{new Intl.DateTimeFormat('vi-VN').format(new Date(document.updatedAt))}</time></div>
+                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? 'Đang gửi lại...' : 'Thử xử lý lại'}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>Tải xuống</button></>}{onDelete && canManageDocuments && <> · <button type="button" className="document-delete" disabled={deletingDocumentId === document.id} onClick={() => void removeDocument(document)}>{deletingDocumentId === document.id ? 'Đang xóa...' : 'Xóa'}</button></>}</span></div><time>{new Intl.DateTimeFormat('vi-VN').format(new Date(document.updatedAt))}</time></div>
                }
                )}
               </div>
