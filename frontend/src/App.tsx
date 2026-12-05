@@ -17,12 +17,15 @@ import { TimesheetPage } from './pages/TimesheetPage'
 import { LogTimeDrawer } from './components/timesheet/LogTimeDrawer'
 import { InvitationPage } from './pages/InvitationPage'
 import { authApi, type LoginPayload, type RegisterPayload, type SsoProvider } from './services/authApi'
+import { onSessionExpired, setAccessToken } from './services/tokenStore'
 import { taskApi } from './services/taskApi'
 import type { AppNotification } from './services/notificationApi'
 import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from './types/task'
 
 function App() {
-  const [authenticated, setAuthenticated] = useState(() => localStorage.getItem('taskflow-authenticated') === 'true')
+  const [isAuthCallback] = useState(() => window.location.pathname === '/auth/callback')
+  const [authenticated, setAuthenticated] = useState(false)
+  const [restoringSession, setRestoringSession] = useState(true)
   const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -45,6 +48,19 @@ function App() {
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem('taskflow-sidebar-hidden') === 'true')
   const [dark, setDark] = useState(false)
   const [activeSection, setActiveSection] = useState('Tổng quan')
+  useEffect(() => onSessionExpired(() => {
+    setAuthenticated(false)
+    setRestoringSession(false)
+    setSelectedTaskId(null)
+    setSelectedTaskDetails(null)
+    setDeletingTask(null)
+    setPendingTaskMove(null)
+    setCreating(false)
+    setCreatingProject(false)
+    setLoggingTime(false)
+    setSearchResults([])
+  }), [])
+
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
 
@@ -81,7 +97,6 @@ function App() {
   }
 
   const finishAuthentication = () => {
-    localStorage.setItem('taskflow-authenticated', 'true')
     setAuthenticated(true)
   }
 
@@ -89,50 +104,41 @@ function App() {
     const response = data.mode === 'login'
       ? await authApi.login({ email: data.email, password: data.password } satisfies LoginPayload)
       : await authApi.register({ name: data.name ?? '', email: data.email, phone: data.phone ?? '', password: data.password } satisfies RegisterPayload)
-    localStorage.setItem('taskflow-token', response.accessToken)
-    localStorage.setItem('taskflow-refresh-token', response.refreshToken)
+    setAccessToken(response.accessToken)
     localStorage.setItem('taskflow-current-user', JSON.stringify(response.user))
     finishAuthentication()
   }
 
   useEffect(() => {
+    let active = true
     const params = new URLSearchParams(window.location.search)
-    const token = params.get('token')
-    const refreshToken = params.get('refresh_token')
     const error = params.get('error')
-
-    if (error) {
-      alert(`Đăng nhập thất bại: ${decodeURIComponent(error)}`)
+    // Scrub obsolete callback URLs without reading or accepting their credentials.
+    if (isAuthCallback || params.has('token') || params.has('refresh_token') || error) {
       window.history.replaceState({}, '', '/')
-      return
     }
+    if (error) alert(`Đăng nhập thất bại: ${error}`)
 
-    if (token) {
-      localStorage.setItem('taskflow-token', token)
-      if (refreshToken) {
-        localStorage.setItem('taskflow-refresh-token', refreshToken)
-      }
-
-      authApi
-        .getMe(token)
-        .then((user) => {
-          localStorage.setItem('taskflow-current-user', JSON.stringify(user))
-          finishAuthentication()
-        })
-        .catch(() => {
-          finishAuthentication()
-        })
-        .finally(() => {
-          const pendingInvitation = localStorage.getItem('taskflow-pending-invitation')
-          if (pendingInvitation) {
-            localStorage.removeItem('taskflow-pending-invitation')
-            window.history.replaceState({}, '', `/invitations/${encodeURIComponent(pendingInvitation)}`)
-          } else {
-            window.history.replaceState({}, '', '/')
-          }
-        })
-    }
-  }, [])
+    authApi.restoreSession()
+      .then((response) => {
+        if (!active) return
+        localStorage.setItem('taskflow-current-user', JSON.stringify(response.user))
+        const pendingInvitation = localStorage.getItem('taskflow-pending-invitation')
+        if (isAuthCallback && pendingInvitation) {
+          localStorage.removeItem('taskflow-pending-invitation')
+          window.history.replaceState({}, '', `/invitations/${encodeURIComponent(pendingInvitation)}`)
+        }
+        setAuthenticated(true)
+      })
+      .catch(() => {
+        if (active) {
+          localStorage.removeItem('taskflow-current-user')
+          setAuthenticated(false)
+        }
+      })
+      .finally(() => { if (active) setRestoringSession(false) })
+    return () => { active = false }
+  }, [isAuthCallback])
 
   const authenticateWithSso = (provider: SsoProvider) => {
     if (invitationToken) {
@@ -143,25 +149,13 @@ function App() {
 
 
   const logout = async () => {
-    const refreshToken = localStorage.getItem('taskflow-refresh-token')
-
     try {
-      if (!refreshToken) {
-        throw new Error('Missing refresh token')
-      }
-
-      await authApi.logout(refreshToken)
-    } catch {
-      alert(
-        'Chưa xác nhận được việc thu hồi phiên trên máy chủ. ' +
-        'Dữ liệu đăng nhập trên trình duyệt sẽ được xóa.'
-      )
-    } finally {
-      localStorage.removeItem('taskflow-authenticated')
-      localStorage.removeItem('taskflow-token')
-      localStorage.removeItem('taskflow-refresh-token')
+      await authApi.logout()
+      setAccessToken(null)
       localStorage.removeItem('taskflow-current-user')
       setAuthenticated(false)
+    } catch {
+      alert('Chưa thu hồi được phiên trên máy chủ. Vui lòng thử đăng xuất lại.')
     }
   }
 
@@ -311,6 +305,7 @@ function App() {
     setDeletingTask(null)
   }
 
+  if (restoringSession) return <div className="loading-state">Đang khôi phục phiên đăng nhập...</div>
   if (!authenticated) return <AuthPage onAuthenticate={authenticate} onSso={authenticateWithSso} />
   if (invitationToken) return <InvitationPage token={invitationToken} />
 

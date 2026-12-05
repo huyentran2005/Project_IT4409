@@ -36,15 +36,6 @@ class RegisterRequest(BaseModel):
         return v
 
 
-class RefreshRequest(BaseModel):
-    refreshToken: str
-
-
-class LogoutRequest(BaseModel):
-    refreshToken: str | None = None
-
-
 class AuthResponse(BaseModel):
     accessToken: str
-    refreshToken: str
     user: UserSummary

@@ -1,3 +1,6 @@
+import type { AuthResponse } from './authApi'
+import { expireSession, getAccessToken, setAccessToken } from './tokenStore'
+
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export class ApiError extends Error {
@@ -26,7 +29,7 @@ export async function readErrorMessage(response: Response): Promise<string> {
 }
 
 export function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem('taskflow-token')
+  const token = getAccessToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
@@ -34,15 +37,25 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
-  const accessToken = localStorage.getItem('taskflow-token')
+  const accessToken = getAccessToken()
   if (accessToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  let response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
+    credentials: 'include',
   })
+
+  if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'].includes(path)) {
+    const currentToken = getAccessToken()
+    const token = currentToken && currentToken !== accessToken
+      ? currentToken
+      : (await refreshBrowserSession()).accessToken
+    headers.set('Authorization', `Bearer ${token}`)
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, credentials: 'include' })
+  }
 
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response))
@@ -50,4 +63,30 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+// Share a refresh request across startup effects and concurrent API requests.
+let refreshPromise: Promise<AuthResponse> | null = null
+export function refreshBrowserSession(): Promise<AuthResponse> {
+  if (!refreshPromise) {
+    const refresh = async () => {
+      const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST', credentials: 'include',
+      })
+      if (!response.ok) {
+        if ([401, 403].includes(response.status)) expireSession()
+        throw new ApiError(response.status, await readErrorMessage(response))
+      }
+      const session = await response.json() as AuthResponse
+      setAccessToken(session.accessToken)
+      return session
+    }
+    // Cookies are shared between tabs. Hold the lock until Set-Cookie and the
+    // response body are processed so the next tab sends the rotated cookie.
+    const request = typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('taskflow-refresh', refresh)
+      : refresh()
+    refreshPromise = request.finally(() => { refreshPromise = null })
+  }
+  return refreshPromise
 }
