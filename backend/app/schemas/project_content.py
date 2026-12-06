@@ -44,6 +44,51 @@ class MeetingCreate(BaseModel):
         return self
 
 
+class MeetingUpdate(BaseModel):
+    """Sửa meeting: chỉ gửi trường nào muốn đổi (PATCH). Trường bỏ trống = giữ nguyên."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    date: dt.date | None = None
+    startTime: dt.time | None = None
+    endTime: dt.time | None = None
+    location: str | None = Field(default=None, min_length=1, max_length=255)
+    meetingUrl: str | None = Field(default=None, min_length=1, max_length=2000)
+    description: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("title", "location")
+    @classmethod
+    def _not_blank(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip()
+        if not v:
+            raise ValueError("Không được để trống")
+        return v
+
+    @field_validator("meetingUrl")
+    @classmethod
+    def _http_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip()
+        parsed = urlparse(v)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("Link tham gia phải bắt đầu bằng http:// hoặc https://")
+        return v
+
+    @field_validator("description")
+    @classmethod
+    def _clean_desc(cls, v: str | None) -> str | None:
+        # None = không đổi; chuỗi rỗng = xóa nội dung
+        return v if v is None else v.strip()
+
+    @model_validator(mode="after")
+    def _has_change(self):
+        if not self.model_fields_set:
+            raise ValueError("Cần gửi ít nhất một trường cần thay đổi")
+        return self
+
+
 class MeetingOut(BaseModel):
     id: str
     projectId: str
@@ -67,3 +112,4 @@ class DocumentOut(BaseModel):
     updatedBy: str
     processingStatus: str = "uploaded"
     processingError: str | None = None
+    

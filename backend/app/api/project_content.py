@@ -2,7 +2,7 @@
 
 Quyền (theo project_members -> project_role_permissions -> permissions):
   - xem danh sách / tải file : project.view
-  - tạo meeting              : task.manage   (chưa có mã quyền riêng cho meeting)
+  - tạo / sửa / hủy meeting  : task.manage   (chưa có mã quyền riêng cho meeting)
   - tải lên / xóa tài liệu   : document.manage
 """
 import json
@@ -12,23 +12,26 @@ import os
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date as dt_date, datetime, time as dt_time, timezone
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from agent.store import project_collection_name, store as vector_store
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.db.session import get_db
+from app.models.project import Project
 from app.models.project_content import Meeting, MeetingAttendee, ProjectDocument
 from app.models.user import User
-from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut
+from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut, MeetingUpdate
 from app.services import storage
+from app.services.notification_service import notify_meeting
+from app.services.realtime import commit_events
 from app.services.document_jobs import enqueue_document_processing
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["meetings & documents"])
@@ -85,14 +88,14 @@ def project_permission(code: str):
 
 
 def _log_activity(db: Session, access: ProjectAccess, entity_type: str, entity_id: uuid.UUID,
-                  action: str, description: str) -> None:
+                  action: str, description: str, changes: dict | None = None) -> None:
     db.execute(
         text(
             "INSERT INTO activity_logs (project_id, actor_id, entity_type, entity_id, action, description, changes) "
             "VALUES (:pid, :uid, :et, :eid, :act, :desc, CAST(:chg AS jsonb))"
         ),
         {"pid": access.project_id, "uid": access.user.id, "et": entity_type, "eid": entity_id,
-         "act": action, "desc": description, "chg": json.dumps({})},
+         "act": action, "desc": description, "chg": json.dumps(changes or {})},
     )
 
 
@@ -145,6 +148,126 @@ def create_meeting(
     db.commit()
     db.refresh(meeting)
     return _meeting_out(meeting, access.timezone)
+
+
+MEETING_CHANGE_FIELDS = {
+    # trường API -> khóa trong nhật ký (khớp FIELD_LABELS ở activity_log_service)
+    "title": "title", "date": "meetingDate", "startTime": "meetingStart", "endTime": "meetingEnd",
+    "location": "location", "meetingUrl": "meetingUrl", "description": "description",
+}
+
+
+def compute_meeting_update(current: MeetingOut, body: MeetingUpdate) -> tuple[dict, dict]:
+    """
+    Gộp giá trị hiện tại với các trường được gửi lên (hàm thuần, dễ test).
+    Trả về (giá trị mới đầy đủ, changes) — changes chỉ chứa trường thật sự khác, dạng {khóa: {old, new}}.
+    """
+    sent = body.model_dump(exclude_unset=True)
+    merged = current.model_dump()
+    for field, value in sent.items():
+        merged[field] = value.isoformat() if field == "date" else value.strftime("%H:%M") if field in ("startTime", "endTime") else value
+    if merged["endTime"] <= merged["startTime"]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Giờ kết thúc phải sau giờ bắt đầu")
+    changes = {
+        MEETING_CHANGE_FIELDS[f]: {"old": getattr(current, f) or None, "new": merged[f] or None}
+        for f in MEETING_CHANGE_FIELDS if f in sent and merged[f] != getattr(current, f)
+    }
+    return merged, changes
+
+
+def _project_name(db: Session, meeting: Meeting) -> str:
+    project = db.get(Project, meeting.project_id)
+    return project.name if project else ""
+
+
+def describe_meeting_notification(changes: dict, merged: dict) -> str | None:
+    """Nội dung thông báo khi sửa meeting; None nếu chỉ đổi tiêu đề/nội dung (không cần báo)."""
+    title = f"“{merged['title']}”"
+    parts = []
+    if {"meetingDate", "meetingStart", "meetingEnd"} & set(changes):
+        day = dt_date.fromisoformat(merged["date"]).strftime("%d/%m/%Y")
+        parts.append(f"đã đổi lịch meeting {title} → {merged['startTime']}–{merged['endTime']}, {day}")
+    if "meetingUrl" in changes:
+        parts.append(f"đã đổi link tham gia meeting {title}")
+    if "location" in changes:
+        parts.append(f"đã đổi địa điểm meeting {title} → {merged['location']}")
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else f"đã cập nhật meeting {title} (lịch/link/địa điểm)"
+
+
+@router.patch("/meetings/{meeting_id}", response_model=MeetingOut)
+def update_meeting(
+    meeting_id: uuid.UUID,
+    body: MeetingUpdate,
+    access: ProjectAccess = Depends(project_permission("task.manage")),
+    db: Session = Depends(get_db),
+):
+    """
+    Sửa meeting (đổi lịch, link, địa điểm, tiêu đề, nội dung).
+
+    Input: JSON chỉ gồm trường cần đổi: {title?, date?, startTime?, endTime?, location?, meetingUrl?, description?}.
+    Giờ hiểu theo múi giờ của dự án. Gửi description rỗng để xóa nội dung.
+    Hiệu ứng: cập nhật `meetings`; nếu có thay đổi thật thì ghi `activity_logs` (action "updated").
+    Output: 200 MeetingOut; 403 không có quyền; 404 không thấy meeting (hoặc đã hủy / thuộc dự án khác); 422 dữ liệu sai.
+    """
+    meeting = (
+        db.query(Meeting)
+        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id, Meeting.cancelled_at.is_(None))
+        .first()
+    )
+    if not meeting:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy meeting")
+
+    current = _meeting_out(meeting, access.timezone)
+    merged, changes = compute_meeting_update(current, body)
+    if not changes:
+        return current  # không có gì thay đổi: không ghi DB, không ghi nhật ký
+
+    zone = ZoneInfo(access.timezone)
+    day = dt_date.fromisoformat(merged["date"])
+    meeting.title = merged["title"]
+    meeting.location = merged["location"]
+    meeting.meeting_url = merged["meetingUrl"]
+    meeting.description = merged["description"] or None
+    meeting.starts_at = datetime.combine(day, dt_time.fromisoformat(merged["startTime"]), tzinfo=zone)
+    meeting.ends_at = datetime.combine(day, dt_time.fromisoformat(merged["endTime"]), tzinfo=zone)
+
+    _log_activity(db, access, "meeting", meeting.id, "updated", f"đã cập nhật meeting · {meeting.title}", changes)
+    events = []
+    message = describe_meeting_notification(changes, merged)
+    if message:  # chỉ báo khi đổi lịch / link / địa điểm
+        events = notify_meeting(db, meeting, access.user, "meeting_updated", message, _project_name(db, meeting))
+    commit_events(db, *events)
+    db.refresh(meeting)
+    return _meeting_out(meeting, access.timezone)
+
+
+@router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_meeting(
+    meeting_id: uuid.UUID,
+    access: ProjectAccess = Depends(project_permission("task.manage")),
+    db: Session = Depends(get_db),
+):
+    """
+    Hủy meeting (xóa mềm: đặt `cancelled_at`, meeting biến mất khỏi danh sách/lịch nhưng dữ liệu còn trong DB).
+
+    Hiệu ứng: ghi `activity_logs` (action "deleted") và thông báo cho người tham dự.
+    Output: 204; 403 không có quyền; 404 không thấy meeting (hoặc đã hủy / thuộc dự án khác).
+    """
+    meeting = (
+        db.query(Meeting)
+        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id, Meeting.cancelled_at.is_(None))
+        .first()
+    )
+    if not meeting:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy meeting")
+    meeting.cancelled_at = datetime.now(timezone.utc)
+    _log_activity(db, access, "meeting", meeting.id, "deleted", f"đã hủy meeting · {meeting.title}")
+    events = notify_meeting(db, meeting, access.user, "meeting_cancelled",
+                            f"đã hủy meeting “{meeting.title}”", _project_name(db, meeting))
+    commit_events(db, *events)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/meetings", response_model=list[MeetingOut])

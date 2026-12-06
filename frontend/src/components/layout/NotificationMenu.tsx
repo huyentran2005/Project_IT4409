@@ -66,7 +66,7 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
       if (notification) {
         await notificationApi.read(notification.id)
         if (notification.taskDeleted) setNotice('Công việc này đã bị xóa. Thông báo đã được đánh dấu đã đọc.')
-        else if (notification.taskId && notification.projectId) {
+        else if (notification.projectId && (notification.taskId || notification.type.startsWith('meeting_'))) {
           await onOpenTask(notification)
           if (mounted.current) setOpen(false)
         }

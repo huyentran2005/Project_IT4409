@@ -14,3 +14,8 @@
 .document-row>div>span button { padding: 0; background: transparent; color: var(--primary); font-size: inherit; text-decoration: underline; cursor: pointer; }
 .document-row button.document-delete { color: #c43d35; }
 .document-row button.document-delete:disabled { opacity: .5; cursor: wait; }
+
+.calendar-meeting-row { display: flex; align-items: stretch; gap: 3px; margin-top: 4px; }.calendar-meeting-row .calendar-meeting { margin-top: 0; flex: 1; min-width: 0; width: auto; }
+.calendar-meeting-edit { flex: none; width: 20px; border: 0; border-radius: 4px; background: #fff0f5; color: #9f3359; display: grid; place-items: center; cursor: pointer; opacity: .75; }.calendar-meeting-edit:hover,.calendar-meeting-edit:focus-visible { opacity: 1; background: #ffe0eb; }
+.meeting-cancel-button { margin-right: auto; }
+.meeting-cancel-confirm { margin-top: 18px; padding: 12px 14px; border: 1px solid #f1b7be; border-radius: 10px; background: #fff3f4; color: #8a1f2b; }.meeting-cancel-confirm p { margin: 0 0 10px; font-size: 13px; }.meeting-cancel-confirm>div { display: flex; justify-content: flex-end; gap: 9px; }.app--dark .meeting-cancel-confirm { background: #3a2026; border-color: #6b3039; color: #ffc9cf; }

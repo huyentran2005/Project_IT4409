@@ -222,7 +222,15 @@ function App() {
     return saved
   }
   const openNotification = async (notification: AppNotification) => {
-    if (!notification.taskId || !notification.projectId) return
+    if (!notification.projectId) return
+    if (!notification.taskId) {
+      // Thông báo meeting: mở dự án (tab Lịch có meeting)
+      await loadProject(notification.projectId)
+      setQuery('')
+      setFilter('all')
+      setActiveSection('Dự án')
+      return
+    }
     await taskApi.getTask(notification.taskId)
     const nextBoard = await loadProject(notification.projectId)
     const task = nextBoard.columns.flatMap((column) => column.tasks).find((item) => item.id === notification.taskId)

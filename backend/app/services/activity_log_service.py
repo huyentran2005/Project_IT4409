@@ -15,6 +15,8 @@ FIELD_LABELS = {
     "completedAt": "Thời điểm hoàn thành", "deletedAt": "Thời điểm xóa",
     "comment": "Bình luận", "startTime": "Bắt đầu ghi giờ", "endTime": "Kết thúc ghi giờ",
     "note": "Nội dung ghi giờ",
+    "meetingDate": "Ngày họp", "meetingStart": "Giờ bắt đầu họp", "meetingEnd": "Giờ kết thúc họp",
+    "location": "Địa điểm họp", "meetingUrl": "Link tham gia",
 }
 VALUE_LABELS = {
     "priority": {"urgent": "Khẩn cấp", "high": "Cao", "medium": "Trung bình", "low": "Thấp"},

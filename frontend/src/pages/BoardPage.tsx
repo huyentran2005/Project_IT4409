@@ -38,6 +38,7 @@ type ProjectView = 'board' | 'list' | 'calendar' | 'progress' | 'activity' | 'ev
 export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange }: BoardPageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [meetingOpen, setMeetingOpen] = useState(false)
+  const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null)
   const [meetingNotice, setMeetingNotice] = useState('')
   const [activeView, setActiveView] = useState<ProjectView>('board')
   const [meetings, setMeetings] = useState<Meeting[]>([])
@@ -71,6 +72,18 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
     setMeetingNotice(`Đã tạo “${meeting.title}” lúc ${meeting.startTime}, ngày ${new Intl.DateTimeFormat('vi-VN').format(new Date(meeting.date))}`)
     setActiveView('calendar')
   }
+  const updateMeeting = async (draft: MeetingDraft) => {
+    if (!editingMeeting) return
+    const updated = await meetingApi.update(board.project.id, editingMeeting.id, draft)
+    setMeetings((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    setMeetingNotice(`Đã lưu thay đổi “${updated.title}” — ${updated.startTime}-${updated.endTime}, ngày ${new Intl.DateTimeFormat('vi-VN').format(new Date(updated.date))}`)
+  }
+  const cancelMeeting = async () => {
+    if (!editingMeeting) return
+    await meetingApi.cancel(board.project.id, editingMeeting.id)
+    setMeetings((current) => current.filter((item) => item.id !== editingMeeting.id))
+    setMeetingNotice(`Đã hủy meeting “${editingMeeting.title}”`)
+  }
   return (
     <main className="page">
       <section className="project-hero">
@@ -96,13 +109,14 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
 
       {activeView === 'board' ? <section className="board" aria-label="Bảng Kanban">{columns.map((column) => <BoardColumn column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
         : activeView === 'list' ? <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />
-          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} />
+          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} onEditMeeting={setEditingMeeting} />
             : activeView === 'progress' ? <ProgressView columns={columns} tasks={visibleTasks} />
               : activeView === 'activity' ? <SystemLogView key={`activity-${board.project.id}`} projectId={board.project.id} />
                 : activeView === 'evaluation' ? <MemberEvaluationView key={`evaluation-${board.project.id}`} projectId={board.project.id} />
                   : null}
       {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
       {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
+      {editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}
       <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} />
     </main>
   )

@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon'
 
 const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-export function CalendarView({ tasks, meetings, onOpenTask }: { tasks: Task[]; meetings: Meeting[]; onOpenTask: (task: Task) => void }) {
+export function CalendarView({ tasks, meetings, onOpenTask, onEditMeeting }: { tasks: Task[]; meetings: Meeting[]; onOpenTask: (task: Task) => void; onEditMeeting?: (meeting: Meeting) => void }) {
   const today = new Date()
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const year = visibleMonth.getFullYear()
@@ -49,7 +49,7 @@ export function CalendarView({ tasks, meetings, onOpenTask }: { tasks: Task[]; m
       </header>
       <div className="calendar-grid">
         {weekdays.map((day) => <strong className="calendar-weekday" key={day}>{day}</strong>)}
-        {cells.map((day, index) => <div className={`calendar-day ${day && isToday(day) ? 'calendar-day--today' : ''}`} key={index}>{day && <><time>{day}</time>{meetingsForDay(day).map((meeting) => <a className="calendar-meeting" href={meeting.meetingUrl} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`} key={meeting.id}><Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}</a>)}{tasksForDay(day).slice(0, 3).map((task) => <button className={`calendar-task calendar-task--${task.status}`} onClick={() => onOpenTask(task)} key={task.id}><span>{task.key}</span>{task.title}</button>)}</>}</div>)}
+        {cells.map((day, index) => <div className={`calendar-day ${day && isToday(day) ? 'calendar-day--today' : ''}`} key={index}>{day && <><time>{day}</time>{meetingsForDay(day).map((meeting) => <div className="calendar-meeting-row" key={meeting.id}><a className="calendar-meeting" href={meeting.meetingUrl} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}><Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}</a>{onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}</div>)}{tasksForDay(day).slice(0, 3).map((task) => <button className={`calendar-task calendar-task--${task.status}`} onClick={() => onOpenTask(task)} key={task.id}><span>{task.key}</span>{task.title}</button>)}</>}</div>)}
       </div>
     </section>
   )
