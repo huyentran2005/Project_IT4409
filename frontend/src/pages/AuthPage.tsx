@@ -7,6 +7,7 @@ export type AuthMode = 'login' | 'register'
 
 interface AuthPageProps {
   initialMode?: AuthMode
+  onBackToInvitation?: () => void
   onAuthenticate: (data: { mode: AuthMode; name?: string; email: string; phone?: string; password: string }) => Promise<void>
   onSso: (provider: SsoProvider) => void
 }
@@ -19,7 +20,7 @@ function GithubMark() {
   return <span className="sso-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .7A11.5 11.5 0 0 0 8.4 23c.6.1.8-.3.8-.6v-2.2c-3.4.7-4.1-1.4-4.1-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8-.8c1.9 0 3.9.3 5.8.8 2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.8 5.5-5.5 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .7Z"/></svg></span>
 }
 
-export function AuthPage({ initialMode = 'login', onAuthenticate, onSso }: AuthPageProps) {
+export function AuthPage({ initialMode = 'login', onAuthenticate, onSso, onBackToInvitation }: AuthPageProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -56,7 +57,12 @@ export function AuthPage({ initialMode = 'login', onAuthenticate, onSso }: AuthP
   return <main className="auth-page">
     <div className="auth-brand"><span className="brand__mark"><span /><span /><span /></span><strong>TaskFlow</strong></div>
     <section className={`auth-card auth-card--${mode}`}>
-      <header><h1>{mode === 'login' ? t("Chào mừng bạn") : t("Tạo tài khoản")}</h1><p>{mode === 'login' ? t("Đăng nhập để tiếp tục quản lý công việc") : t("Đăng ký để bắt đầu quản lý dự án của bạn")}</p></header>
+      <header>
+        <h1>{mode === 'login' ? t("Chào mừng bạn") : t("Tạo tài khoản")}</h1>
+        <p>{onBackToInvitation
+          ? t('Dùng email nhận lời mời để tham gia dự án.')
+          : mode === 'login' ? t("Đăng nhập để tiếp tục quản lý công việc") : t("Đăng ký để bắt đầu quản lý dự án của bạn")}</p>
+      </header>
       <form onSubmit={submit}>
         {mode === 'register' && <label>{t("Họ tên")}<div className="auth-input"><Icon name="user" size={20} /><input name="name" required placeholder={t("Nguyễn Văn A")} autoComplete="name" /></div></label>}
         <label>Email<div className="auth-input"><Icon name="mail" size={20} /><input name="email" required type="email" placeholder="email@example.com" autoComplete="email" /></div></label>
@@ -71,6 +77,8 @@ export function AuthPage({ initialMode = 'login', onAuthenticate, onSso }: AuthP
         <div className="sso-buttons"><button type="button" onClick={() => onSso('google')}><GoogleMark /><span>Google</span></button><button type="button" onClick={() => onSso('github')}><GithubMark /><span>GitHub</span></button></div>
       </div>}
       <footer>{mode === 'login' ? t("Chưa có tài khoản?") : t("Đã có tài khoản?")} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>{mode === 'login' ? t("Đăng ký") : t("Đăng nhập")}</button></footer>
+      {onBackToInvitation && <button className="secondary-button auth-invitation-back" type="button"
+        disabled={submitting} onClick={onBackToInvitation}>{t('Quay lại lời mời')}</button>}
     </section>
   </main>
 }

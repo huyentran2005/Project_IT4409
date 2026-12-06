@@ -17,6 +17,7 @@ export function AccountSettings({ language, theme, onClose, onSave }: AccountSet
   const [apiKey, setApiKey] = useState(readChatbotKey)
   const [showKey, setShowKey] = useState(false)
   const english = selectedLanguage === 'en'
+  const keyVisibilityLabel = showKey ? (english ? 'Hide key' : 'Ẩn key') : (english ? 'Show key' : 'Hiện key')
 
   useEffect(() => {
     const element = dialog.current
@@ -59,8 +60,9 @@ export function AccountSettings({ language, theme, onClose, onSave }: AccountSet
               onChange={(event) => setApiKey(event.target.value)} maxLength={512}
               pattern="[!-~]+"
               autoComplete="off" spellCheck={false} aria-describedby="chatbot-api-key-help" />
-            <button className="secondary-button" type="button" aria-controls="chatbot-api-key" onClick={() => setShowKey(!showKey)}>
-              {showKey ? (english ? 'Hide key' : 'Ẩn key') : (english ? 'Show key' : 'Hiện key')}
+            <button className="secondary-button" type="button" aria-controls="chatbot-api-key"
+              aria-label={keyVisibilityLabel} title={keyVisibilityLabel} onClick={() => setShowKey((visible) => !visible)}>
+              <Icon name={showKey ? 'eye-off' : 'eye'} size={19} />
             </button>
           </div>
           <p id="chatbot-api-key-help">{english

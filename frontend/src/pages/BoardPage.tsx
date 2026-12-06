@@ -28,6 +28,7 @@ interface BoardPageProps {
   onDeleteTask: (taskId: string) => void
   onCreate: (status?: TaskStatus) => void
   onMembersChange: (members: UserSummary[]) => void
+  onTasksChanged: (projectId: string) => void
 }
 
 const filters: { id: BoardFilter; label: string }[] = [
@@ -37,19 +38,26 @@ const filters: { id: BoardFilter; label: string }[] = [
 
 type ProjectView = 'board' | 'list' | 'calendar' | 'progress' | 'activity' | 'evaluation'
 
-export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion }: BoardPageProps) {
+export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion, onTasksChanged }: BoardPageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [meetingOpen, setMeetingOpen] = useState(false)
   const [meetingNotice, setMeetingNotice] = useState('')
   const [activeView, setActiveView] = useState<ProjectView>('board')
   const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [meetingVersion, setMeetingVersion] = useState(0)
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const total = board.columns.reduce((sum, column) => sum + column.tasks.length, 0)
   const done = board.columns.find((column) => column.id === 'done')?.tasks.length ?? 0
   const visibleTasks = columns.flatMap((column) => column.tasks)
   useEffect(() => {
-    meetingApi.list(board.project.id).then(setMeetings).catch(() => setMeetings([]))
+    let active = true
+    meetingApi.list(board.project.id)
+      .then((items) => { if (active) setMeetings(items) })
+      .catch(() => { if (active) setMeetings([]) })
+    return () => { active = false }
+  }, [board.project.id, meetingVersion])
+  useEffect(() => {
     projectApi.getDocuments(board.project.id).then(setDocuments).catch(() => setDocuments([]))
   }, [board.project.id])
   useEffect(() => {
@@ -105,7 +113,11 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
                   : null}
       {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
       {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
-      <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} settingsVersion={chatSettingsVersion} />
+      <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} settingsVersion={chatSettingsVersion}
+        onOpenTask={onOpenTask} onToolChanged={(kind) => {
+          if (kind === 'task') onTasksChanged(board.project.id)
+          else setMeetingVersion((version) => version + 1)
+        }} />
     </main>
   )
 }

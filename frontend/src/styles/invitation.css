@@ -136,6 +136,8 @@
   gap: 12px;
 }
 
+.invitation-actions--single { grid-template-columns: 1fr; }
+
 .invitation-actions button,
 .invitation-card > .primary-button {
   min-height: 46px;

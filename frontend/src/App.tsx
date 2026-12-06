@@ -10,7 +10,7 @@ import { TaskDrawer } from './components/tasks/TaskDrawer'
 import { CreateProjectModal } from './components/projects/CreateProjectModal'
 import { useBoard } from './hooks/useBoard'
 import { BoardPage } from './pages/BoardPage'
-import { AuthPage } from './pages/AuthPage'
+import { AuthPage, type AuthMode } from './pages/AuthPage'
 import { MyTasksPage } from './pages/MyTasksPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -29,7 +29,8 @@ function App() {
   const [isAuthCallback] = useState(() => window.location.pathname === '/auth/callback')
   const [authenticated, setAuthenticated] = useState(false)
   const [restoringSession, setRestoringSession] = useState(true)
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
+  const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject } = useBoard('p-01', authenticated)
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
@@ -122,6 +123,7 @@ function App() {
   }
 
   const finishAuthentication = () => {
+    setInvitationAuthMode(null)
     setAuthenticated(true)
   }
 
@@ -173,17 +175,26 @@ function App() {
   }
 
 
+  const endSession = async () => {
+    await authApi.logout()
+    setAccessToken(null)
+    saveChatbotKey('')
+    setSettingsOpen(false)
+    localStorage.removeItem('taskflow-current-user')
+    setAuthenticated(false)
+  }
+
   const logout = async () => {
     try {
-      await authApi.logout()
-      setAccessToken(null)
-      saveChatbotKey('')
-      setSettingsOpen(false)
-      localStorage.removeItem('taskflow-current-user')
-      setAuthenticated(false)
+      await endSession()
     } catch {
       alert('Chưa thu hồi được phiên trên máy chủ. Vui lòng thử đăng xuất lại.')
     }
+  }
+
+  const chooseInvitationAuth = async (mode: AuthMode) => {
+    if (authenticated) await endSession()
+    setInvitationAuthMode(mode)
   }
 
   const saveSelectedTask = async (save: () => Promise<Task>) => {
@@ -333,8 +344,14 @@ function App() {
   }
 
   if (restoringSession) return <div className="loading-state">Đang khôi phục phiên đăng nhập...</div>
-  if (!authenticated) return <AuthPage onAuthenticate={authenticate} onSso={authenticateWithSso} />
-  if (invitationToken) return <InvitationPage token={invitationToken} />
+  if (invitationToken && (authenticated || !invitationAuthMode)) return (
+    <InvitationPage key={`${invitationToken}:${authenticated}`} token={invitationToken}
+      authenticated={authenticated} onChooseAuth={chooseInvitationAuth} />
+  )
+  if (!authenticated) return (
+    <AuthPage initialMode={invitationAuthMode ?? 'login'} onAuthenticate={authenticate} onSso={authenticateWithSso}
+      onBackToInvitation={invitationToken ? () => setInvitationAuthMode(null) : undefined} />
+  )
 
   return (
     <div className={`app${theme === 'dark' ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
@@ -344,7 +361,7 @@ function App() {
         {loading && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onOpenTask={openTask} />}
-        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} />}
+        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} onTasksChanged={refreshProject} />}
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} projects={projects} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>

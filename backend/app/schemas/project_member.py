@@ -58,6 +58,10 @@ class InvitationResponse(BaseModel):
     inviteUrl: str | None = None
 
 
+class InvitationAccountStatus(BaseModel):
+    registrationRequired: bool
+
+
 class InvitationDetailResponse(BaseModel):
     projectId: str
     projectName: str

@@ -124,6 +124,10 @@ def get_members(
     Đầu ra:
         Danh sách ProjectMemberResponse, sắp xếp theo thời gian tham gia.
     """
+    return list_project_members(db, project_id)
+
+
+def list_project_members(db: Session, project_id: uuid.UUID) -> list[ProjectMemberResponse]:
     members = (
         db.query(ProjectMember)
         .filter(ProjectMember.project_id == project_id)

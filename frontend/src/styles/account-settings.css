@@ -14,5 +14,5 @@
 .account-settings__key { margin-top: 18px; }
 .account-settings__key > div { display: flex; gap: 8px; margin-top: 7px; }
 .account-settings .account-settings__key input { min-width: 0; margin: 0; }
-.account-settings__key button { flex: 0 0 auto; }
+.account-settings__key button { flex: 0 0 42px; padding: 0; }
 .account-settings__key p { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }

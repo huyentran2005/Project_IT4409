@@ -3,37 +3,82 @@ import { useEffect, useState } from 'react'
 
 import { ApiError } from '../services/apiClient'
 import { projectApi } from '../services/projectApi'
+import type { AuthMode } from './AuthPage'
 
 
 interface InvitationPageProps {
   token: string
+  authenticated: boolean
+  onChooseAuth: (mode: AuthMode) => Promise<void>
 }
 
+type InvitationResult =
+  | { kind: 'success' | 'error'; message: string }
+  | { kind: 'account'; registrationRequired: boolean | null; message?: string }
 
-export function InvitationPage({ token }: InvitationPageProps) {
+async function accountPrompt(token: string, mismatchMessage?: string): Promise<InvitationResult> {
+  try {
+    const { registrationRequired } = await projectApi.getInvitationAccountStatus(token)
+    return { kind: 'account', registrationRequired, message: registrationRequired ? undefined : mismatchMessage }
+  } catch (error) {
+    if (error instanceof ApiError && [404, 409, 410].includes(error.status)) {
+      return { kind: 'error', message: error.message }
+    }
+    return { kind: 'account', registrationRequired: null, message: mismatchMessage }
+  }
+}
+
+async function invitationFailure(token: string, error: unknown, fallback: string): Promise<InvitationResult> {
+  if (error instanceof ApiError && error.status === 403) return accountPrompt(token, error.message)
+  return { kind: 'error', message: error instanceof ApiError ? error.message : fallback }
+}
+
+export function InvitationPage({ token, authenticated, onChooseAuth }: InvitationPageProps) {
   const [invitation, setInvitation] = useState<Awaited<ReturnType<typeof projectApi.getInvitation>> | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState<'accept' | 'reject' | null>(null)
-  const [result, setResult] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
+  const [result, setResult] = useState<InvitationResult | null>(null)
+  const [choosingAuth, setChoosingAuth] = useState<AuthMode | null>(null)
+  const [accountError, setAccountError] = useState('')
+  const registrationRequired = result?.kind === 'account' ? result.registrationRequired : null
 
   useEffect(() => {
-    projectApi.getInvitation(token)
-      .then((data) => {
+    let active = true
+    const load = async () => {
+      if (!authenticated) {
+        const prompt = await accountPrompt(token)
+        if (active) setResult(prompt)
+        return
+      }
+      try {
+        const data = await projectApi.getInvitation(token)
+        if (!active) return
         setInvitation(data)
         if (data.status === 'accepted') {
           setResult({ kind: 'success', message: t("Lời mời này đã được chấp nhận.") })
         } else if (data.status === 'expired') {
           setResult({ kind: 'error', message: t("Lời mời này đã hết hạn.") })
         }
-      })
-      .catch((error) => {
-        setResult({
-          kind: 'error',
-          message: error instanceof ApiError ? error.message : t("Không thể tải thông tin lời mời"),
-        })
-      })
-      .finally(() => setLoading(false))
-  }, [token])
+      } catch (error) {
+        const failure = await invitationFailure(token, error, t("Không thể tải thông tin lời mời"))
+        if (active) setResult(failure)
+      }
+    }
+    void load().finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [authenticated, token])
+
+  const chooseAuth = async (mode: AuthMode) => {
+    setChoosingAuth(mode)
+    setAccountError('')
+    try {
+      await onChooseAuth(mode)
+    } catch (error) {
+      setAccountError(error instanceof ApiError ? error.message : t('Không thể chuyển tài khoản. Vui lòng thử lại.'))
+    } finally {
+      setChoosingAuth(null)
+    }
+  }
 
   const act = async (action: 'accept' | 'reject') => {
     setSubmitting(action)
@@ -44,10 +89,7 @@ export function InvitationPage({ token }: InvitationPageProps) {
         : await projectApi.rejectInvitation(token)
       setResult({ kind: 'success', message: response.message })
     } catch (error) {
-      setResult({
-        kind: 'error',
-        message: error instanceof ApiError ? error.message : t("Không thể xử lý lời mời"),
-      })
+      setResult(await invitationFailure(token, error, t("Không thể xử lý lời mời")))
     } finally {
       setSubmitting(null)
     }
@@ -63,6 +105,16 @@ export function InvitationPage({ token }: InvitationPageProps) {
 
         {loading ? (
           <div className="invitation-loading">{t("Đang tải thông tin lời mời...")}</div>
+        ) : result?.kind === 'account' ? (
+          <>
+            <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
+            <h1>{t(registrationRequired ? 'Tài khoản chưa tồn tại' : 'Dùng email nhận lời mời')}</h1>
+            <p className="invitation-card__intro">{t(registrationRequired
+              ? 'Vui lòng đăng ký bằng email nhận lời mời.'
+              : registrationRequired === false
+                ? 'Vui lòng đăng nhập bằng email nhận lời mời.'
+                : 'Đăng nhập bằng email nhận lời mời. Nếu chưa có tài khoản, hãy đăng ký bằng email đó.')}</p>
+          </>
         ) : invitation ? (
           <>
             <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
@@ -94,9 +146,20 @@ export function InvitationPage({ token }: InvitationPageProps) {
           </>
         )}
 
-        {result && <div className={`invitation-result invitation-result--${result.kind}`}>{result.message}</div>}
+        {result?.message && <div className={`invitation-result invitation-result--${result.kind === 'success' ? 'success' : 'error'}`}>{result.message}</div>}
+        {accountError && <div className="invitation-result invitation-result--error" role="alert">{accountError}</div>}
 
-        {invitation?.status === 'pending' && result?.kind !== 'success' ? (
+        {!loading && result?.kind === 'account' ? (
+          <div className={`invitation-actions${registrationRequired === null ? '' : ' invitation-actions--single'}`}>
+            {registrationRequired !== true && <button className={registrationRequired === false ? 'primary-button' : 'secondary-button'}
+              type="button" disabled={choosingAuth !== null} onClick={() => void chooseAuth('login')}>
+              {t(choosingAuth === 'login' ? 'Đang xử lý...' : authenticated ? 'Đổi tài khoản' : 'Đăng nhập')}
+            </button>}
+            {registrationRequired !== false && <button className="primary-button" type="button" disabled={choosingAuth !== null} onClick={() => void chooseAuth('register')}>
+              {t(choosingAuth === 'register' ? 'Đang xử lý...' : 'Đăng ký')}
+            </button>}
+          </div>
+        ) : invitation?.status === 'pending' && result?.kind !== 'success' ? (
           <div className="invitation-actions">
             <button className="secondary-button" disabled={submitting !== null} onClick={() => void act('reject')}>
               {submitting === 'reject' ? t("Đang xử lý...") : t("Từ chối")}

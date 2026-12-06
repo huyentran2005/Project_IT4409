@@ -1,5 +1,6 @@
 import { apiRequest } from './apiClient'
 import { readChatbotKey, readLanguage } from '../utils/preferences'
+import type { UserSummary } from '../types/task'
 
 function chatHeaders(): Headers {
   const headers = new Headers()
@@ -42,6 +43,34 @@ export interface ProjectChatQuota {
   message?: string
 }
 
+export interface ChatToolChoice {
+  value: string
+  label: string
+  detail: string
+  task_id: string | null
+  member: UserSummary | null
+}
+
+export interface ChatToolReply {
+  kind: 'ask' | 'confirm' | 'result'
+  message: string
+  field: string | null
+  input_type: 'text' | 'date' | 'time' | 'single' | 'multi'
+  default: string | null
+  options: ChatToolChoice[]
+  details: ChatToolChoice[]
+  error: string | null
+  stats: { open: number; overdue: number; dueSoon: number } | null
+  changed: 'task' | 'meeting' | null
+}
+
+export interface ChatToolRequest {
+  command: string
+  argument: string
+  answers: Record<string, string | string[]>
+  confirmed?: boolean
+}
+
 interface AskResponse {
   sessionId: string
   answer: string
@@ -51,6 +80,12 @@ interface AskResponse {
 }
 
 export const projectChatApi = {
+  runTool(projectId: string, tool: ChatToolRequest) {
+    return apiRequest<ChatToolReply>(`/api/projects/${projectId}/chatbot/tools`, {
+      method: 'POST',
+      body: JSON.stringify(tool),
+    })
+  },
   quota(projectId: string) {
     return apiRequest<ProjectChatQuota>(`/api/projects/${projectId}/chatbot/quota`, { headers: chatHeaders(), cache: 'no-store' })
   },

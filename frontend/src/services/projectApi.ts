@@ -25,6 +25,12 @@ export const projectApi = {
   getInvitations(projectId: string) {
     return apiRequest<ProjectInvitation[]>(`/api/projects/${projectId}/invitations`)
   },
+  getInvitationAccountStatus(token: string) {
+    return apiRequest<{ registrationRequired: boolean }>(
+      `/api/invitations/${encodeURIComponent(token)}/account-status`,
+      { cache: 'no-store' },
+    )
+  },
   getInvitation(token: string) {
     return apiRequest<{
       projectId: string

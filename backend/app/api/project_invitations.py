@@ -19,6 +19,7 @@ from app.models.project_role import ProjectRole
 from app.models.user import User
 from app.schemas.project_member import (
     AcceptInvitationResponse,
+    InvitationAccountStatus,
     InvitationDetailResponse,
     InvitationResponse,
     InviteMemberRequest,
@@ -284,6 +285,40 @@ def cancel_invitation(
     db.delete(invitation)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@invitation_router.get("/{token}/account-status", response_model=InvitationAccountStatus)
+def get_invitation_account_status(
+    token: str,
+    response: Response,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Cho người có link lời mời hợp lệ biết có cần đăng ký hay không."""
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    invitation = (
+        db.query(
+            ProjectInvitation.email,
+            ProjectInvitation.accepted_at,
+            (ProjectInvitation.expires_at <= datetime.now(timezone.utc)).label("expired"),
+        )
+        .join(Project, Project.id == ProjectInvitation.project_id)
+        .filter(ProjectInvitation.token_hash == token_hash, Project.deleted_at.is_(None))
+        .first()
+    )
+    if invitation is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lời mời không tồn tại hoặc đã bị từ chối")
+    if invitation.accepted_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Lời mời đã được sử dụng")
+    if invitation.expired:
+        raise HTTPException(status.HTTP_410_GONE, "Lời mời đã hết hạn")
+
+    existing_user = (
+        db.query(User.id)
+        .filter(func.lower(User.email) == invitation.email.lower(), User.deleted_at.is_(None))
+        .first()
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return InvitationAccountStatus(registrationRequired=existing_user is None)
 
 
 @invitation_router.get(

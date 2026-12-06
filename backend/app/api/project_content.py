@@ -5,7 +5,6 @@ Quyền (theo project_members -> project_role_permissions -> permissions):
   - tạo meeting              : task.manage   (chưa có mã quyền riêng cho meeting)
   - tải lên / xóa tài liệu   : document.manage
 """
-import json
 import logging
 import mimetypes
 import os
@@ -19,13 +18,15 @@ from zoneinfo import ZoneInfo
 from agent.store import project_collection_name, store as vector_store
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.project_content import Meeting, MeetingAttendee, ProjectDocument
+from app.models.project_member import ProjectMember
+from app.models.task import ActivityLog
 from app.models.user import User
 from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut
 from app.services import storage
@@ -86,14 +87,11 @@ def project_permission(code: str):
 
 def _log_activity(db: Session, access: ProjectAccess, entity_type: str, entity_id: uuid.UUID,
                   action: str, description: str) -> None:
-    db.execute(
-        text(
-            "INSERT INTO activity_logs (project_id, actor_id, entity_type, entity_id, action, description, changes) "
-            "VALUES (:pid, :uid, :et, :eid, :act, :desc, CAST(:chg AS jsonb))"
-        ),
-        {"pid": access.project_id, "uid": access.user.id, "et": entity_type, "eid": entity_id,
-         "act": action, "desc": description, "chg": json.dumps({})},
-    )
+    db.add(ActivityLog(
+        project_id=access.project_id, actor_id=access.user.id,
+        entity_type=entity_type, entity_id=entity_id, action=action,
+        description=description,
+    ))
 
 
 # --------------------------------------------------------------------------- Meetings
@@ -135,10 +133,9 @@ def create_meeting(
     db.add(meeting)
     db.flush()
 
-    member_ids = db.execute(
-        text("SELECT user_id FROM project_members WHERE project_id = :pid"),
-        {"pid": access.project_id},
-    ).scalars().all()
+    member_ids = db.scalars(
+        select(ProjectMember.user_id).where(ProjectMember.project_id == access.project_id)
+    ).all()
     db.add_all(MeetingAttendee(meeting_id=meeting.id, user_id=uid) for uid in member_ids)
 
     _log_activity(db, access, "meeting", meeting.id, "meeting_created", f"đã tạo meeting · {meeting.title}")
@@ -160,6 +157,26 @@ def list_meetings(
         .all()
     )
     return [_meeting_out(m, access.timezone) for m in rows]
+
+
+@router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_meeting(
+    meeting_id: uuid.UUID,
+    access: ProjectAccess = Depends(project_permission("task.manage")),
+    db: Session = Depends(get_db),
+) -> None:
+    meeting = (
+        db.query(Meeting)
+        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id)
+        .with_for_update()
+        .first()
+    )
+    if not meeting:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy cuộc họp trong dự án.")
+    if meeting.cancelled_at is None:
+        meeting.cancelled_at = datetime.now(ZoneInfo("UTC"))
+        _log_activity(db, access, "meeting", meeting.id, "deleted", f"Đã hủy cuộc họp · {meeting.title}")
+        db.commit()
 
 
 # --------------------------------------------------------------------------- Documents

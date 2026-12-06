@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import uuid
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from agent.qa import answer_question
@@ -12,14 +12,30 @@ from agent.providers import GEMINI_CHAT_MODEL, OPENROUTER_API, provider_for_key
 from agent.schemas import AskRequest, IngestRequest
 from agent.service import ingest_path, safe_target
 from agent.store import project_collection_name, store
+from agent.taskflow_tools import ToolInvocation, ToolReply, run_tool
 from app.api.project_content import ProjectAccess, project_permission
+from app.api.tasks import _raise_http_error
 from app.db.session import get_db
 from app.models.project_chat import ProjectChatMessage, ProjectChatSession
 from app.models.project_content import ProjectDocument
 from app.schemas.project_chat import ProjectChatAskRequest
+from app.services.task_service import TaskServiceError
 
 router = APIRouter(prefix="/chatbot", tags=["document chatbot"])
 project_router = APIRouter(prefix="/projects/{project_id}/chatbot", tags=["project document chatbot"])
+
+
+@project_router.post("/tools", response_model=ToolReply)
+def invoke_tool(
+    body: ToolInvocation,
+    request: Request,
+    access: ProjectAccess = Depends(project_permission("project.view")),
+    db: Session = Depends(get_db),
+) -> ToolReply:
+    try:
+        return run_tool(db, access, body, request.client.host if request.client else None)
+    except TaskServiceError as exc:
+        _raise_http_error(exc)
 
 
 def _chat_api_key(value: str | None, english: bool) -> str | None:

@@ -1,4 +1,5 @@
 /* Đăng nhập và đăng ký */
+.auth-invitation-back { display: flex; margin: 12px auto 0; }
 :root[data-theme="dark"] .auth-page { background: radial-gradient(circle at 50% 0, #26344a, #141925 60%); color: var(--text); }
 :root[data-theme="dark"] :is(.auth-card, .auth-input, .auth-divider span, .sso-buttons button) { background: var(--surface); border-color: var(--border); }
 :root[data-theme="dark"] :is(.auth-input input, .auth-card form > label, .auth-card > footer button) { color: var(--text); }

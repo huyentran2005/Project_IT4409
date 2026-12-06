@@ -400,5 +400,7 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     }))
   }, [activeUserId, board.columns, filter, query])
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
+  const refreshProject = (projectId: string) => refreshActiveBoard.current(projectId)
+
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject }
 }
