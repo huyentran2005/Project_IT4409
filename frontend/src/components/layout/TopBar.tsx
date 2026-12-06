@@ -1,3 +1,4 @@
+import { t } from '../../utils/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
@@ -19,6 +20,7 @@ interface TopBarProps {
   onMenu: () => void
   onToggleTheme: () => void
   onProfile: () => void
+  onSettings: () => void
   onLogout: () => void
   onOpenNotification: (notification: AppNotification) => Promise<void>
 }
@@ -29,7 +31,7 @@ const highlightMatch = (value: string, query: string) => {
   return value.split(matcher).map((part, index) => index % 2 === 1 ? <mark key={`${part}-${index}`}>{part}</mark> : part)
 }
 
-export function TopBar({ notificationVersion, projectName, showProjectActions = true, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onLogout, onOpenNotification }: TopBarProps) {
+export function TopBar({ notificationVersion, projectName, showProjectActions = true, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onSettings, onLogout, onOpenNotification }: TopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [searchFocused, setSearchFocused] = useState(false)
   const [debouncedQuery, setDebouncedQuery] = useState(query)
@@ -70,28 +72,28 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
   }
   return (
     <header className="topbar">
-      <button className="icon-button menu-button" onClick={onMenu} aria-label="Mở menu"><Icon name="list" /></button>
-      <div className="topbar__crumb">{showProjectActions && <><span>Dự án</span><Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
+      <button className="icon-button menu-button" onClick={onMenu} aria-label={t("Mở menu")}><Icon name="list" /></button>
+      <div className="topbar__crumb">{showProjectActions && <><span>{t("Dự án")}</span><Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
       <div className="global-search-wrap">
       <label className="global-search">
         <Icon name="search" size={18} />
-        <input value={query} onFocus={() => setSearchFocused(true)} onChange={(event) => { onQueryChange(event.target.value); setActiveResult(0) }} onKeyDown={handleSearchKeyDown} placeholder="Tìm mã hoặc tên task..." role="combobox" aria-expanded={dropdownOpen} aria-controls="task-search-results" />
+        <input value={query} onFocus={() => setSearchFocused(true)} onChange={(event) => { onQueryChange(event.target.value); setActiveResult(0) }} onKeyDown={handleSearchKeyDown} placeholder={t("Tìm mã hoặc tên task...")} role="combobox" aria-expanded={dropdownOpen} aria-controls="task-search-results" />
         <kbd>⌘ K</kbd>
       </label>
       {dropdownOpen && <div className="task-search-results" id="task-search-results" role="listbox">
         {results.length ? results.map((task, index) => <button key={task.id} className={index === activeResult ? 'active' : ''} role="option" aria-selected={index === activeResult} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseTask(task)}>
           <span className="task-search-result__main"><strong>{highlightMatch(task.key, query)}</strong><span>{highlightMatch(task.title, query)}</span></span>
-          <span className="task-search-result__meta"><span>{task.projectName ?? 'Dự án'}</span><span>{task.status === 'done' ? 'Hoàn thành' : task.status === 'in-progress' ? 'Đang làm' : task.status === 'review' ? 'Đang duyệt' : 'Cần làm'}</span></span>
-        </button>) : <p className="task-search-empty">Không tìm thấy task</p>}
+          <span className="task-search-result__meta"><span>{task.projectName ?? t("Dự án")}</span><span>{task.status === 'done' ? t("Hoàn thành") : task.status === 'in-progress' ? t("Đang làm") : task.status === 'review' ? t("Đang duyệt") : t("Cần làm")}</span></span>
+        </button>) : <p className="task-search-empty">{t("Không tìm thấy task")}</p>}
       </div>}
       </div>
       <div className="topbar__actions">
-        <button className="icon-button" onClick={onToggleTheme} aria-label="Đổi giao diện"><Icon name="sun" /></button>
+        <button className="icon-button" onClick={onToggleTheme} aria-label={t("Đổi giao diện")}><Icon name="sun" /></button>
         <NotificationMenu version={notificationVersion} key={displayUser.id} onOpenTask={onOpenNotification} />
-        {showProjectActions && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />Tạo công việc</button>}
+        {showProjectActions && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />{t("Tạo công việc")}</button>}
         <div className="account-menu"><button className="account-trigger" onClick={() => setAccountOpen((value) => !value)}><Avatar user={displayUser} size={34} /><span>{displayUser.name}</span><Icon name="chevron" size={14} /></button>{accountOpen && <div className="account-popover">
-          <header><Avatar user={displayUser} size={45} /><div><strong>{displayUser.name}</strong><small>{displayUser.email}</small><i>THÀNH VIÊN</i></div></header>
-          <nav><button onClick={() => { setAccountOpen(false); onProfile() }}><Icon name="user" size={18} />Hồ sơ cá nhân<Icon name="chevron" size={14} /></button><button className="account-logout" onClick={onLogout}><Icon name="logout" size={18} />Đăng xuất</button></nav>
+          <header><Avatar user={displayUser} size={45} /><div><strong>{displayUser.name}</strong><small>{displayUser.email}</small><i>{t("THÀNH VIÊN")}</i></div></header>
+          <nav><button onClick={() => { setAccountOpen(false); onProfile() }}><Icon name="user" size={18} />{t("Hồ sơ cá nhân")}<Icon name="chevron" size={14} /></button><button onClick={() => { setAccountOpen(false); onSettings() }}><Icon name="settings" size={18} />{t("Cài đặt")}<Icon name="chevron" size={14} /></button><button className="account-logout" onClick={onLogout}><Icon name="logout" size={18} />{t("Đăng xuất")}</button></nav>
         </div>}</div>
       </div>
     </header>

@@ -1,3 +1,4 @@
+import { getLocale, t } from '../../utils/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { getTaskAssignees, type Task, type TaskPriority, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
@@ -16,8 +17,8 @@ const statusOptions: { id: TaskStatus; label: string }[] = [
   { id: 'done', label: 'Hoàn thành' },
 ]
 
-const formatDate = (date: string) => new Intl.DateTimeFormat('vi-VN').format(new Date(date))
-const formatTime = (date: string) => new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(date))
+const formatDate = (date: string) => new Intl.DateTimeFormat(getLocale()).format(new Date(date))
+const formatTime = (date: string) => new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(date))
 const formatDuration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 
 interface TaskDrawerProps {
@@ -137,16 +138,16 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   }
   const deleteTask = () => {
     setMenuOpen(false)
-    if (window.confirm(`Xóa công việc “${task.title}”? Hành động này không thể hoàn tác.`)) void saveAction(onDelete)
+    if (window.confirm(t("Xóa công việc “{0}”? Hành động này không thể hoàn tác.", task.title))) void saveAction(onDelete)
   }
 
   const runAction = async (action: () => Promise<boolean>) => {
     setActionError('')
     setBusy(true)
     try {
-      if (!await action()) setActionError('Không thể lưu thay đổi. Vui lòng thử lại.')
+      if (!await action()) setActionError(t("Không thể lưu thay đổi. Vui lòng thử lại."))
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : 'Thao tác thất bại. Vui lòng thử lại.')
+      setActionError(reason instanceof Error ? reason.message : t("Thao tác thất bại. Vui lòng thử lại."))
     } finally {
       setBusy(false)
     }
@@ -177,48 +178,48 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   }
 
   const removeEntry = (entryId: string) => {
-    if (window.confirm('Xóa bản ghi thời gian này?')) void runAction(() => onDeleteTime(entryId))
+    if (window.confirm(t("Xóa bản ghi thời gian này?"))) void runAction(() => onDeleteTime(entryId))
   }
   const removeComment = (commentId: string) => {
-    if (window.confirm('Xóa bình luận này?')) void runAction(() => onDeleteComment(commentId))
+    if (window.confirm(t("Xóa bình luận này?"))) void runAction(() => onDeleteComment(commentId))
   }
 
   return (
     <>
-      <button className="drawer-scrim" onClick={onClose} aria-label="Đóng chi tiết" />
-      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label="Chi tiết công việc" onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
-        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
-        <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions"><div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label="Tùy chọn công việc" aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />Xóa công việc</button></div>}</div><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button></div></div>
+      <button className="drawer-scrim" onClick={onClose} aria-label={t("Đóng chi tiết")} />
+      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label={t("Chi tiết công việc")} onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
+        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label={t("Kéo để thay đổi chiều rộng sidebar")} />
+        <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions"><div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label={t("Tùy chọn công việc")} aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />{t("Xóa công việc")}</button></div>}</div><button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div></div>
         <fieldset className="drawer-content" disabled={saving} style={{ border: 0, margin: 0, minWidth: 0 }}>
-          {saving && <p role="status">Đang lưu...</p>}
+          {saving && <p role="status">{t("Đang lưu...")}</p>}
           <span className={`task-type task-type--${task.type}`}>{task.type.toUpperCase()}</span>
           <h2>{task.title}</h2>
           <div className="detail-grid">
-            <span>Mô tả</span><textarea className="task-property-input" required value={description} onChange={(event) => changeField('description', event.target.value)} placeholder="Nhập mô tả công việc..." />
-            <span>Trạng thái</span><SelectDropdown value={task.status} onChange={(value) => void saveAction(() => onMove(value as TaskStatus))} ariaLabel="Trạng thái công việc" options={statusOptions.map((status) => ({ value: status.id, label: status.label }))} />
-            <span>Người thực hiện</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={(ids) => changeField('assigneeIds', ids)} />
-            {(task.status === 'review' || reviewRequested || task.reviewer) && <><span>Người duyệt</span><ReviewerPicker members={members} reviewer={task.reviewer} required={reviewRequested || task.status === 'review'} onChange={(reviewer) => { void saveAction(() => onReviewerChange(reviewer)) }} /></>}
-            <span>Ưu tiên</span><SelectDropdown value={priority} onChange={(value) => changeField('priority', value as TaskPriority)} ariaLabel="Mức độ ưu tiên" options={[['urgent', 'Khẩn cấp'], ['high', 'Cao'], ['medium', 'Trung bình'], ['low', 'Thấp']].map(([value, label]) => ({ value, label }))} />
-            <span>Thời gian đã log</span><strong>{formatDuration(totalMinutes)}</strong>
-            <span>Ngày bắt đầu</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => changeField('startDate', event.target.value)} /><span>Ngày kết thúc</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => changeField('endDate', event.target.value)} />
-            {isOverdue && <><span className="detail-label--overdue">Lý do quá hạn</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => changeField('overdueReason', event.target.value)} placeholder="Nhập nguyên nhân công việc hoàn thành trễ..." />{overdueReasonRequired && !overdueReason.trim() && <small>Bắt buộc nhập lý do trước khi chuyển trạng thái.</small>}</div></>}
-            <span>Kết quả nghiệm thu</span><textarea className="task-property-input" value={acceptanceResult} onChange={(event) => changeField('acceptanceResult', event.target.value)} placeholder="Nhập kết quả bàn giao hoặc nhận xét nghiệm thu..." />
-            <span /><div className="task-property-actions"><button className="secondary-button" type="button" disabled={!propertiesChanged || !propertiesValid || (overdueReasonRequired && !overdueReason.trim())} onClick={saveProperties}>{overdueReasonRequired ? 'Lưu lý do và chuyển trạng thái' : 'Lưu thay đổi'}</button></div>
+            <span>{t("Mô tả")}</span><textarea className="task-property-input" required value={description} onChange={(event) => changeField('description', event.target.value)} placeholder={t("Nhập mô tả công việc...")} />
+            <span>{t("Trạng thái")}</span><SelectDropdown value={task.status} onChange={(value) => void saveAction(() => onMove(value as TaskStatus))} ariaLabel={t("Trạng thái công việc")} options={statusOptions.map((status) => ({ value: status.id, label: t(status.label) }))} />
+            <span>{t("Người thực hiện")}</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={(ids) => changeField('assigneeIds', ids)} />
+            {(task.status === 'review' || reviewRequested || task.reviewer) && <><span>{t("Người duyệt")}</span><ReviewerPicker members={members} reviewer={task.reviewer} required={reviewRequested || task.status === 'review'} onChange={(reviewer) => { void saveAction(() => onReviewerChange(reviewer)) }} /></>}
+            <span>{t("Ưu tiên")}</span><SelectDropdown value={priority} onChange={(value) => changeField('priority', value as TaskPriority)} ariaLabel={t("Mức độ ưu tiên")} options={[['urgent', t("Khẩn cấp")], ['high', t('Cao')], ['medium', t("Trung bình")], ['low', t("Thấp")]].map(([value, label]) => ({ value, label }))} />
+            <span>{t("Thời gian đã log")}</span><strong>{formatDuration(totalMinutes)}</strong>
+            <span>{t("Ngày bắt đầu")}</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => changeField('startDate', event.target.value)} /><span>{t("Ngày kết thúc")}</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => changeField('endDate', event.target.value)} />
+            {isOverdue && <><span className="detail-label--overdue">{t("Lý do quá hạn")}</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => changeField('overdueReason', event.target.value)} placeholder={t("Nhập nguyên nhân công việc hoàn thành trễ...")} />{overdueReasonRequired && !overdueReason.trim() && <small>{t("Bắt buộc nhập lý do trước khi chuyển trạng thái.")}</small>}</div></>}
+            <span>{t("Kết quả nghiệm thu")}</span><textarea className="task-property-input" value={acceptanceResult} onChange={(event) => changeField('acceptanceResult', event.target.value)} placeholder={t("Nhập kết quả bàn giao hoặc nhận xét nghiệm thu...")} />
+            <span /><div className="task-property-actions"><button className="secondary-button" type="button" disabled={!propertiesChanged || !propertiesValid || (overdueReasonRequired && !overdueReason.trim())} onClick={saveProperties}>{overdueReasonRequired ? t("Lưu lý do và chuyển trạng thái") : t("Lưu thay đổi")}</button></div>
           </div>
 
-          <nav className="task-detail-tabs"><button className={activeTab === 'timesheet' ? 'active' : ''} onClick={() => setActiveTab('timesheet')}>Timesheet <span>{task.timesheets.length}</span></button><button className={activeTab === 'comments' ? 'active' : ''} onClick={() => setActiveTab('comments')}>Bình luận <span>{task.commentItems.length}</span></button></nav>
+          <nav className="task-detail-tabs"><button className={activeTab === 'timesheet' ? 'active' : ''} onClick={() => setActiveTab('timesheet')}>Timesheet <span>{task.timesheets.length}</span></button><button className={activeTab === 'comments' ? 'active' : ''} onClick={() => setActiveTab('comments')}>{t("Bình luận")} <span>{task.commentItems.length}</span></button></nav>
 
           {activeTab === 'timesheet' && <section className="timesheet-section">
-            <div className="timesheet-toolbar"><div><Icon name="calendar" size={16} /><span>Đã log</span><strong>{formatDuration(totalMinutes)}</strong></div><button className="primary-button" onClick={() => setLogging((value) => !value)}><Icon name="plus" size={16} />Ghi nhận giờ</button></div>
-            {logging && <form className="time-log-form" onSubmit={submitTime}><label>Bắt đầu<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>Kết thúc<input type="datetime-local" required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">Nội dung<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder="Bạn đã làm gì?" /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />Giờ OT (ngoài giờ hành chính / cuối tuần)</label><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Đang lưu...' : 'Lưu thời gian'}</button></form>}
+            <div className="timesheet-toolbar"><div><Icon name="calendar" size={16} /><span>{t("Đã log")}</span><strong>{formatDuration(totalMinutes)}</strong></div><button className="primary-button" onClick={() => setLogging((value) => !value)}><Icon name="plus" size={16} />{t("Ghi nhận giờ")}</button></div>
+            {logging && <form className="time-log-form" onSubmit={submitTime}><label>{t("Bắt đầu")}<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>{t("Kết thúc")}<input type="datetime-local" required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">{t("Nội dung")}<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("Bạn đã làm gì?")} /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />{t("Giờ OT (ngoài giờ hành chính / cuối tuần)")}</label><button className="primary-button" type="submit" disabled={busy}>{busy ? t("Đang lưu...") : t("Lưu thời gian")}</button></form>}
             {actionError && <p className="auth-error" role="alert">{actionError}</p>}
-            {task.timesheets.length ? <div className="timesheet-list">{task.timesheets.map((entry) => <div className="timesheet-entry" key={entry.id}><Avatar user={entry.user} size={28} /><div><strong>{entry.note || 'Không có ghi chú'}{entry.isOvertime && <em className="ot-badge">OT</em>}</strong><span>{entry.user.name} · {formatDate(entry.startTime)}</span></div><time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}<strong>{formatDuration(entry.minutes)}</strong></time>{entry.user.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeEntry(entry.id)} aria-label="Xóa bản ghi" disabled={busy}><Icon name="trash" size={15} /></button>}</div>)}</div> : <div className="empty-timesheet">Chưa có thời gian làm việc được ghi nhận.</div>}
+            {task.timesheets.length ? <div className="timesheet-list">{task.timesheets.map((entry) => <div className="timesheet-entry" key={entry.id}><Avatar user={entry.user} size={28} /><div><strong>{entry.note || t("Không có ghi chú")}{entry.isOvertime && <em className="ot-badge">OT</em>}</strong><span>{entry.user.name} · {formatDate(entry.startTime)}</span></div><time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}<strong>{formatDuration(entry.minutes)}</strong></time>{entry.user.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeEntry(entry.id)} aria-label={t("Xóa bản ghi")} disabled={busy}><Icon name="trash" size={15} /></button>}</div>)}</div> : <div className="empty-timesheet">{t("Chưa có thời gian làm việc được ghi nhận.")}</div>}
           </section>}
 
           {activeTab === 'comments' && <section className="comment-section">
-            <form className="comment-form" onSubmit={submitComment}><Avatar user={currentUser} size={31} /><div className="comment-input">{mention && mentionCandidates.length > 0 && <ul className="mention-popover" role="listbox" aria-label="Nhắc đến thành viên">{mentionCandidates.map((member, index) => <li key={member.id} role="option" aria-selected={index === mentionIndex} className={index === mentionIndex ? 'active' : ''} onPointerDown={(event) => { event.preventDefault(); pickMention(member) }} onMouseEnter={() => setMentionIndex(index)}><Avatar user={member} size={22} /><span>{member.name}</span><small>{member.email}</small></li>)}</ul>}<textarea ref={commentRef} value={commentBody} onChange={(event) => onCommentChange(event.target.value, event.target.selectionStart)} onKeyDown={onCommentKey} placeholder="Viết bình luận... gõ @ để nhắc đến thành viên" /></div><button className="primary-button" type="submit" disabled={!commentBody.trim() || busy}>Gửi</button></form>
+            <form className="comment-form" onSubmit={submitComment}><Avatar user={currentUser} size={31} /><div className="comment-input">{mention && mentionCandidates.length > 0 && <ul className="mention-popover" role="listbox" aria-label={t("Nhắc đến thành viên")}>{mentionCandidates.map((member, index) => <li key={member.id} role="option" aria-selected={index === mentionIndex} className={index === mentionIndex ? 'active' : ''} onPointerDown={(event) => { event.preventDefault(); pickMention(member) }} onMouseEnter={() => setMentionIndex(index)}><Avatar user={member} size={22} /><span>{member.name}</span><small>{member.email}</small></li>)}</ul>}<textarea ref={commentRef} value={commentBody} onChange={(event) => onCommentChange(event.target.value, event.target.selectionStart)} onKeyDown={onCommentKey} placeholder={t("Viết bình luận... gõ @ để nhắc đến thành viên")} /></div><button className="primary-button" type="submit" disabled={!commentBody.trim() || busy}>{t("Gửi")}</button></form>
             {actionError && <p className="auth-error" role="alert">{actionError}</p>}
-            <div className="comment-list">{task.commentItems.map((comment) => <article key={comment.id}><Avatar user={comment.author} size={32} /><div><header><strong>{comment.author.name}</strong><time>{formatDate(comment.createdAt)} · {formatTime(comment.createdAt)}</time></header><p>{renderCommentBody(comment.body)}</p></div>{comment.author.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeComment(comment.id)} aria-label="Xóa bình luận" disabled={busy}><Icon name="trash" size={15} /></button>}</article>)}{!task.commentItems.length && <div className="empty-timesheet">Chưa có bình luận nào.</div>}</div>
+            <div className="comment-list">{task.commentItems.map((comment) => <article key={comment.id}><Avatar user={comment.author} size={32} /><div><header><strong>{comment.author.name}</strong><time>{formatDate(comment.createdAt)} · {formatTime(comment.createdAt)}</time></header><p>{renderCommentBody(comment.body)}</p></div>{comment.author.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeComment(comment.id)} aria-label={t("Xóa bình luận")} disabled={busy}><Icon name="trash" size={15} /></button>}</article>)}{!task.commentItems.length && <div className="empty-timesheet">{t("Chưa có bình luận nào.")}</div>}</div>
           </section>}
         </fieldset>
       </aside>

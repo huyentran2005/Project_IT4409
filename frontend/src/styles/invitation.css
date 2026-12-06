@@ -1,3 +1,9 @@
+:root[data-theme="dark"] .invitation-page { background: #141925; }
+:root[data-theme="dark"] :is(.invitation-card, .invitation-project) { background: var(--surface); border-color: var(--border); }
+:root[data-theme="dark"] :is(.invitation-card__header, .invitation-meta, .invitation-meta div) { border-color: var(--border); }
+:root[data-theme="dark"] :is(.invitation-card__header, .invitation-card h1, .invitation-card__intro strong, .invitation-meta dd, .invitation-project__content strong) { color: var(--text); }
+:root[data-theme="dark"] :is(.invitation-card__intro, .invitation-meta dt, .invitation-project__content span) { color: var(--muted); }
+
 .invitation-page {
   display: grid;
   min-height: 100vh;

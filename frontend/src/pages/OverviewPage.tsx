@@ -1,3 +1,4 @@
+import { getLocale, t } from '../utils/i18n'
 import { useEffect, useState } from 'react'
 import { getTaskAssignees, type BoardData, type ProjectSummary, type Task, type TimesheetSummary } from '../types/task'
 import { taskApi } from '../services/taskApi'
@@ -49,26 +50,26 @@ export function OverviewPage({ board, projects, allTasks, timesheetVersion, onSe
 
   return (
     <main className="dashboard-page">
-      <header className="dashboard-heading"><div><h1>Xin chào, {displayUser.name} <span>👋</span></h1><p>Tổng quan các dự án và công việc của bạn.</p></div></header>
+      <header className="dashboard-heading"><div><h1>{t("Xin chào,")} {displayUser.name} <span>👋</span></h1><p>{t("Tổng quan các dự án và công việc của bạn.")}</p></div></header>
 
-      {summary && <section className="dashboard-timelog" aria-label="Giờ log tuần này"><div><span>Giờ log tuần này</span><strong>{formatHours(summary.weekMinutes)}</strong>{summary.weekOvertimeMinutes > 0 && <small>trong đó OT {formatHours(summary.weekOvertimeMinutes)}</small>}</div><div><span>Hôm nay</span><strong>{formatHours(summary.todayMinutes)}</strong></div>{summary.missingDays > 0 && <p className="warn">Thiếu log {summary.missingDays} ngày làm việc</p>}</section>}
+      {summary && <section className="dashboard-timelog" aria-label={t("Giờ log tuần này")}><div><span>{t("Giờ log tuần này")}</span><strong>{formatHours(summary.weekMinutes)}</strong>{summary.weekOvertimeMinutes > 0 && <small>{t("trong đó OT")} {formatHours(summary.weekOvertimeMinutes)}</small>}</div><div><span>{t("Hôm nay")}</span><strong>{formatHours(summary.todayMinutes)}</strong></div>{summary.missingDays > 0 && <p className="warn">{t("Thiếu log")} {summary.missingDays} {t("ngày làm việc")}</p>}</section>}
 
       <section className="dashboard-stats">
-        <article><span>Tổng dự án</span><i className="stat-icon stat-icon--blue"><Icon name="folder" size={21} /></i><strong>{projects.length}</strong><small>{activeProjectsCount} đang hoạt động</small></article>
-        <article><span>Dự án hoàn thành</span><i className="stat-icon stat-icon--green"><Icon name="check" size={21} /></i><strong>{completedProjectsCount}</strong><small>đã nghiệm thu / đóng</small></article>
-        <article><span>Công việc của tôi</span><i className="stat-icon stat-icon--cyan"><Icon name="list" size={21} /></i><strong>{myTasks.length}</strong><small>đang được giao cho bạn</small></article>
-        <article><span>Quá hạn</span><i className="stat-icon stat-icon--red"><Icon name="flag" size={21} /></i><strong>{overdue.length}</strong><small>công việc cần xử lý</small></article>
+        <article><span>{t("Tổng dự án")}</span><i className="stat-icon stat-icon--blue"><Icon name="folder" size={21} /></i><strong>{projects.length}</strong><small>{activeProjectsCount} {t("đang hoạt động")}</small></article>
+        <article><span>{t("Dự án hoàn thành")}</span><i className="stat-icon stat-icon--green"><Icon name="check" size={21} /></i><strong>{completedProjectsCount}</strong><small>{t("đã nghiệm thu / đóng")}</small></article>
+        <article><span>{t("Công việc của tôi")}</span><i className="stat-icon stat-icon--cyan"><Icon name="list" size={21} /></i><strong>{myTasks.length}</strong><small>{t("đang được giao cho bạn")}</small></article>
+        <article><span>{t("Quá hạn")}</span><i className="stat-icon stat-icon--red"><Icon name="flag" size={21} /></i><strong>{overdue.length}</strong><small>{t("công việc cần xử lý")}</small></article>
       </section>
 
       <section className="dashboard-panel project-status-panel">
-        <header><h2>Công việc theo trạng thái (Tất cả dự án)</h2><button onClick={onOpenProject}>Xem dự án</button></header>
+        <header><h2>{t("Công việc theo trạng thái (Tất cả dự án)")}</h2><button onClick={onOpenProject}>{t("Xem dự án")}</button></header>
         <div className="project-progress"><span style={{ width: `${overallProgress}%` }} /></div>
         <div className="status-summary">{statusCards.map((status) => <article key={status.id}><i style={{ background: `${status.accent}18`, color: status.accent }}><Icon name={status.id === 'done' ? 'check' : status.id === 'in-progress' ? 'chart' : 'folder'} size={18} /></i><div><span>{status.title}</span><strong>{status.count}</strong></div></article>)}</div>
       </section>
 
       <section className="dashboard-columns">
         <article className="dashboard-panel recent-project">
-          <header><h2>Dự án của bạn ({projects.length})</h2><button onClick={onOpenProject}>Xem tất cả</button></header>
+          <header><h2>{t("Dự án của bạn (")}{projects.length})</h2><button onClick={onOpenProject}>{t("Xem tất cả")}</button></header>
           {projects.map((project) => {
             const projTotal = project.totalTasks ?? tasks.filter((t) => t.projectId === project.id).length
             const projDone = project.doneTasks ?? tasks.filter((t) => t.projectId === project.id && t.status === 'done').length
@@ -78,16 +79,16 @@ export function OverviewPage({ board, projects, allTasks, timesheetVersion, onSe
                 <span className="project-icon" style={{ background: project.color }}>{project.key}</span>
                 <div>
                   <strong>{project.name}</strong>
-                  <span>{projTotal} công việc · {projDone} hoàn thành</span>
+                  <span>{projTotal} {t("công việc ·")} {projDone} {t("hoàn thành")}</span>
                   <div><i style={{ width: `${projProgress}%` }} /></div>
                 </div>
                 <b>{projProgress}%</b>
               </button>
             )
           })}
-          {projects.length === 0 && <div className="empty-dashboard">Bạn chưa tham gia dự án nào.</div>}
+          {projects.length === 0 && <div className="empty-dashboard">{t("Bạn chưa tham gia dự án nào.")}</div>}
         </article>
-        <article className="dashboard-panel my-task-panel"><header><h2>Công việc của tôi</h2><button onClick={onOpenMyTasks}>Xem tất cả</button></header><span className="panel-caption">Đang thực hiện ({myTasks.length})</span>{myTasks.slice(0, 5).map((task) => <button className="dashboard-task-row" onClick={() => onOpenTask(task)} key={task.id}><Avatar user={displayUser} size={29} /><span><strong>{task.title}</strong><small>{task.key}{task.projectName ? ` (${task.projectName})` : ''} · {getTaskAssignees(task).length} người thực hiện · Hạn {new Intl.DateTimeFormat('vi-VN').format(new Date(task.endDate))}</small></span><i className={`status-pill status-pill--${task.status}`}>{statusLabels[task.status]}</i></button>)}{myTasks.length === 0 && <div className="empty-dashboard">Chưa có công việc nào đang giao cho bạn.</div>}</article>
+        <article className="dashboard-panel my-task-panel"><header><h2>{t("Công việc của tôi")}</h2><button onClick={onOpenMyTasks}>{t("Xem tất cả")}</button></header><span className="panel-caption">{t("Đang thực hiện (")}{myTasks.length})</span>{myTasks.slice(0, 5).map((task) => <button className="dashboard-task-row" onClick={() => onOpenTask(task)} key={task.id}><Avatar user={displayUser} size={29} /><span><strong>{task.title}</strong><small>{task.key}{task.projectName ? ` (${task.projectName})` : ''} · {getTaskAssignees(task).length} {t("người thực hiện · Hạn")} {new Intl.DateTimeFormat(getLocale()).format(new Date(task.endDate))}</small></span><i className={`status-pill status-pill--${task.status}`}>{t(statusLabels[task.status])}</i></button>)}{myTasks.length === 0 && <div className="empty-dashboard">{t("Chưa có công việc nào đang giao cho bạn.")}</div>}</article>
       </section>
     </main>
   )

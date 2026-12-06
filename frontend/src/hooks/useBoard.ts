@@ -1,3 +1,4 @@
+import { t } from '../utils/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { projectApi } from '../services/projectApi'
 import { ApiError } from '../services/apiClient'
@@ -316,7 +317,7 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     try {
       await taskApi.deleteTask(taskId)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Không thể xóa công việc.')
+      alert(err instanceof Error ? err.message : t("Không thể xóa công việc."))
       return false
     }
     setAllTasks((items) => items.filter((task) => task.id !== taskId))

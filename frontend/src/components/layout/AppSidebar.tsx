@@ -1,3 +1,4 @@
+import { t } from '../../utils/i18n'
 import { Icon } from '../ui/Icon'
 import type { ProjectSummary } from '../../types/task'
 
@@ -26,23 +27,23 @@ export function AppSidebar({ open, activeSection, activeProjectId, projects, onN
         <div className="brand">
           <span className="brand__mark"><span /><span /><span /></span>
           <span className="brand__name">TaskFlow</span>
-          <button className="sidebar-toggle" onClick={onToggleHidden} aria-label="Ẩn thanh bên" title="Ẩn thanh bên"><Icon name="chevron" size={17} /></button>
+          <button className="sidebar-toggle" onClick={onToggleHidden} aria-label={t("Ẩn thanh bên")} title={t("Ẩn thanh bên")}><Icon name="chevron" size={17} /></button>
         </div>
 
-        <nav className="sidebar__nav" aria-label="Điều hướng chính">
+        <nav className="sidebar__nav" aria-label={t("Điều hướng chính")}>
           <div className="nav-group">
             {navigation.map((link) => (
               <button className={`nav-item ${activeSection === link.label ? 'nav-item--active' : ''}`} onClick={() => onNavigate(link.label)} key={link.label}>
                 <Icon name={link.icon} size={19} />
-                <span>{link.label}</span>
+                <span>{t(link.label)}</span>
               </button>
             ))}
           </div>
 
           <div className="nav-section">
             <div className="nav-section__heading">
-              <span>Dự án</span>
-              <button onClick={onCreateProject} aria-label="Tạo dự án"><Icon name="plus" size={16} /></button>
+              <span>{t("Dự án")}</span>
+              <button onClick={onCreateProject} aria-label={t("Tạo dự án")}><Icon name="plus" size={16} /></button>
             </div>
             {projects.map((project) => (
               <button className={`project-link ${activeSection === 'Dự án' && activeProjectId === project.id ? 'project-link--active' : ''}`} onClick={() => { onSelectProject(project.id); onNavigate('Dự án') }} key={project.id}>
@@ -56,12 +57,12 @@ export function AppSidebar({ open, activeSection, activeProjectId, projects, onN
         <div className="sidebar__footer">
           <div className="help-card">
             <span className="help-card__icon">?</span>
-            <div><strong>Cần trợ giúp?</strong><small>Xem hướng dẫn sử dụng</small></div>
+            <div><strong>{t("Cần trợ giúp?")}</strong><small>{t("Xem hướng dẫn sử dụng")}</small></div>
             <Icon name="chevron" size={15} />
           </div>
         </div>
       </aside>
-      {open && <button className="sidebar-scrim" aria-label="Đóng menu" onClick={onClose} />}
+      {open && <button className="sidebar-scrim" aria-label={t("Đóng menu")} onClick={onClose} />}
     </>
   )
 }

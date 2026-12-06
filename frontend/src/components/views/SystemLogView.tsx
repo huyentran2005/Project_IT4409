@@ -1,3 +1,4 @@
+import { getLocale, t } from '../../utils/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import type { ActivityLog } from '../../types/project'
 import { projectApi } from '../../services/projectApi'
@@ -18,10 +19,10 @@ interface LogResult {
 
 const relativeTime = (date: string) => {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60000))
-  if (minutes < 60) return `${minutes} phút trước`
+  if (minutes < 60) return t("{0} phút trước", minutes)
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} giờ trước`
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(date))
+  if (hours < 24) return t("{0} giờ trước", hours)
+  return new Intl.DateTimeFormat(getLocale()).format(new Date(date))
 }
 
 export function SystemLogView({ projectId }: { projectId: string }) {
@@ -43,7 +44,7 @@ export function SystemLogView({ projectId }: { projectId: string }) {
         if (!cancelled) setResult({ key: requestKey, logs, error: '' })
       })
       .catch(() => {
-        if (!cancelled) setResult({ key: requestKey, logs: [], error: 'Không tải được nhật ký. Vui lòng thử lại.' })
+        if (!cancelled) setResult({ key: requestKey, logs: [], error: t("Không tải được nhật ký. Vui lòng thử lại.") })
       })
     return () => { cancelled = true }
   }, [projectId, requestKey])
@@ -57,40 +58,40 @@ export function SystemLogView({ projectId }: { projectId: string }) {
 
   return (
     <section className="system-log-view">
-      <header><div><h2>Nhật ký thay đổi</h2><p>Các hoạt động đã được ghi nhận trong dự án — ai làm gì và khi nào.</p></div><button className="secondary-button" type="button" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>Làm mới nhật ký</button></header>
+      <header><div><h2>{t("Nhật ký thay đổi")}</h2><p>{t("Các hoạt động đã được ghi nhận trong dự án — ai làm gì và khi nào.")}</p></div><button className="secondary-button" type="button" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{t("Làm mới nhật ký")}</button></header>
       <div className="log-filters">
-        <SelectDropdown value={action} onChange={setAction} ariaLabel="Lọc theo hành động" options={[['all', 'Mọi hành động'], ['created', 'Tạo mới'], ['updated', 'Cập nhật'], ['logged_time', 'Ghi giờ'], ['meeting_created', 'Meeting'], ['deleted', 'Xóa']].map(([value, label]) => ({ value, label }))} />
-        <SelectDropdown value={entity} onChange={setEntity} ariaLabel="Lọc theo đối tượng" options={[['all', 'Mọi đối tượng'], ['task', 'Công việc'], ['timesheet', 'Timesheet'], ['meeting', 'Meeting'], ['document', 'Tài liệu'], ['member', 'Thành viên']].map(([value, label]) => ({ value, label }))} />
-        <label>Từ ngày<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label>Đến ngày<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>{!loading && !error && <strong>{logs.length} hoạt động</strong>}
+        <SelectDropdown value={action} onChange={setAction} ariaLabel={t("Lọc theo hành động")} options={[['all', t("Mọi hành động")], ['created', t("Tạo mới")], ['updated', t("Cập nhật")], ['logged_time', t("Ghi giờ")], ['meeting_created', 'Meeting'], ['deleted', t("Xóa")]].map(([value, label]) => ({ value, label }))} />
+        <SelectDropdown value={entity} onChange={setEntity} ariaLabel={t("Lọc theo đối tượng")} options={[['all', t("Mọi đối tượng")], ['task', t("Công việc")], ['timesheet', 'Timesheet'], ['meeting', 'Meeting'], ['document', t("Tài liệu")], ['member', t("Thành viên")]].map(([value, label]) => ({ value, label }))} />
+        <label>{t("Từ ngày")}<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label>{t("Đến ngày")}<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>{!loading && !error && <strong>{logs.length} {t("hoạt động")}</strong>}
       </div>
-      <h3>GẦN ĐÂY</h3>
+      <h3>{t("GẦN ĐÂY")}</h3>
       <div className="log-list" aria-busy={loading}>
-        {loading && <div className="view-empty" role="status">Đang tải nhật ký...</div>}
-        {error && <div className="view-empty" role="alert"><p>{error}</p><button className="primary-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Thử lại</button></div>}
+        {loading && <div className="view-empty" role="status">{t("Đang tải nhật ký...")}</div>}
+        {error && <div className="view-empty" role="alert"><p>{error}</p><button className="primary-button" type="button" onClick={() => setAttempt((value) => value + 1)}>{t("Thử lại")}</button></div>}
         {!loading && !error && <>{logs.map((log) => (
           <article className="log-entry" key={log.id}>
             <span className={`log-action log-action--${log.action}`}><Icon name={log.action === 'created' || log.action === 'logged_time' ? 'plus' : log.action === 'meeting_created' ? 'video' : 'check'} size={17} /></span>
             <span className="log-avatar">{log.actorInitials}</span>
             <div className="log-entry-content">
               <p><strong>{log.actor}</strong> {log.description}</p>
-              <small>{relativeTime(log.createdAt)} · {log.changeCount} trường được ghi nhận</small>
+              <small>{relativeTime(log.createdAt)} · {log.changeCount} {t("trường được ghi nhận")}</small>
               {!!log.changeDetails?.length && <dl className="log-changes">
                 {log.changeDetails.map((change) => <div className="log-change" key={change.field}>
                   <dt>{change.label}</dt>
                   <dd>
                     {change.hasPreviousValue ? <>
-                      <div className="log-change-value"><span className="log-change-caption">Trước</span><span>{change.oldValue ?? 'Chưa có'}</span></div>
-                      <span className="log-change-arrow" aria-label="thay đổi thành">→</span>
-                      <div className="log-change-value"><span className="log-change-caption">Sau</span><span>{change.newValue ?? 'Chưa có'}</span></div>
-                    </> : <div className="log-change-value"><span>{change.newValue ?? 'Chưa có'}</span></div>}
+                      <div className="log-change-value"><span className="log-change-caption">{t("Trước")}</span><span>{change.oldValue ?? t("Chưa có")}</span></div>
+                      <span className="log-change-arrow" aria-label={t("thay đổi thành")}>→</span>
+                      <div className="log-change-value"><span className="log-change-caption">Sau</span><span>{change.newValue ?? t("Chưa có")}</span></div>
+                    </> : <div className="log-change-value"><span>{change.newValue ?? t("Chưa có")}</span></div>}
                   </dd>
                 </div>)}
               </dl>}
-              {log.action === 'updated' && !log.changeDetails?.length && <small>Nhật ký này chưa lưu chi tiết thay đổi.</small>}
+              {log.action === 'updated' && !log.changeDetails?.length && <small>{t("Nhật ký này chưa lưu chi tiết thay đổi.")}</small>}
             </div>
-            <i>{actionLabels[log.action]}</i>
+            <i>{t(actionLabels[log.action])}</i>
           </article>
-        ))}{!logs.length && <div className="view-empty">{activityLogs.length ? 'Không có hoạt động phù hợp với bộ lọc.' : 'Dự án chưa có hoạt động được ghi nhận.'}</div>}</>}
+        ))}{!logs.length && <div className="view-empty">{activityLogs.length ? t("Không có hoạt động phù hợp với bộ lọc.") : t("Dự án chưa có hoạt động được ghi nhận.")}</div>}</>}
       </div>
     </section>
   )

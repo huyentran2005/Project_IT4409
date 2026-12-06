@@ -1,3 +1,4 @@
+import { t } from '../../utils/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectSummary, Task, TimesheetInput } from '../../types/task'
 import { normalizeText } from '../../utils/text'
@@ -88,7 +89,7 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
       await onSubmit(taskId, { date, hours: hoursValue, isOvertime: overtime, note: note.trim() })
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể ghi nhận giờ làm. Vui lòng thử lại.')
+      setError(reason instanceof Error ? reason.message : t("Không thể ghi nhận giờ làm. Vui lòng thử lại."))
     } finally {
       setSubmitting(false)
     }
@@ -96,21 +97,21 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
 
   return (
     <>
-      <button className="drawer-scrim" onClick={onClose} aria-label="Đóng" />
-      <aside className="timelog-drawer" style={{ width: `min(${width}px, 100vw)`, '--drawer-width': `min(${width}px, 100vw)` } as React.CSSProperties} aria-label="Thêm bản ghi timesheet" onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
-        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label="Kéo để thay đổi chiều rộng sidebar" />
-        <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button><h2>Thêm bản ghi timesheet</h2></header>
+      <button className="drawer-scrim" onClick={onClose} aria-label={t("Đóng")} />
+      <aside className="timelog-drawer" style={{ width: `min(${width}px, 100vw)`, '--drawer-width': `min(${width}px, 100vw)` } as React.CSSProperties} aria-label={t("Thêm bản ghi timesheet")} onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
+        <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label={t("Kéo để thay đổi chiều rộng sidebar")} />
+        <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button><h2>{t("Thêm bản ghi timesheet")}</h2></header>
         <form className="timelog-form" onSubmit={submit}>
-          <label>Dự án <b>*</b>
-            <SelectDropdown value={projectId} onChange={changeProject} ariaLabel="Chọn dự án" placeholder="— Chọn dự án —" options={[{ value: '', label: '— Chọn dự án —' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
+          <label>{t("Dự án")} <b>*</b>
+            <SelectDropdown value={projectId} onChange={changeProject} ariaLabel={t("Chọn dự án")} placeholder={t("— Chọn dự án —")} options={[{ value: '', label: t("— Chọn dự án —") }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           </label>
           <div className="timelog-field">
-            <span className="timelog-label">Ghi giờ cho công việc <b>*</b></span>
+            <span className="timelog-label">{t("Ghi giờ cho công việc")} <b>*</b></span>
             <div className="task-combobox" ref={combo}>
               <input
                 value={taskQuery}
                 disabled={!projectId}
-                placeholder={projectId ? 'Gõ để tìm công việc…' : 'Chọn dự án trước'}
+                placeholder={projectId ? t("Gõ để tìm công việc…") : t("Chọn dự án trước")}
                 onChange={(event) => { setTaskQuery(event.target.value); setTaskId(''); setListOpen(true); setHighlight(0) }}
                 onFocus={() => setListOpen(true)}
                 onKeyDown={onTaskKey}
@@ -128,19 +129,19 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
                       <strong>{task.key}</strong> · {task.title}
                     </li>
                   ))}
-                  {!matches.length && <li className="empty">{projectTasks.length ? 'Không có công việc nào khớp.' : 'Dự án chưa có công việc nào để ghi giờ.'}</li>}
+                  {!matches.length && <li className="empty">{projectTasks.length ? t("Không có công việc nào khớp.") : t("Dự án chưa có công việc nào để ghi giờ.")}</li>}
                 </ul>
               )}
             </div>
           </div>
           <div className="timelog-form__row">
-            <label>Ngày <b>*</b><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
-            <label>Số giờ <b>*</b><input type="number" inputMode="decimal" step="0.25" min="0.25" max="24" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="VD: 1.5" required /></label>
+            <label>{t("Ngày")} <b>*</b><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
+            <label>{t("Số giờ")} <b>*</b><input type="number" inputMode="decimal" step="0.25" min="0.25" max="24" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="VD: 1.5" required /></label>
           </div>
-          <label className="timelog-ot"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} /><span><strong>Giờ OT</strong><small>Làm ngoài giờ hành chính hoặc cuối tuần. Giờ OT không tính vào cảnh báo quá 8h/ngày.</small></span></label>
-          <label>Ghi chú<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} placeholder="VD: Debug callback, review PR…" /></label>
+          <label className="timelog-ot"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} /><span><strong>{t("Giờ OT")}</strong><small>{t("Làm ngoài giờ hành chính hoặc cuối tuần. Giờ OT không tính vào cảnh báo quá 8h/ngày.")}</small></span></label>
+          <label>{t("Ghi chú")}<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} placeholder="VD: Debug callback, review PR…" /></label>
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <footer className="timelog-form__actions"><button type="button" className="text-button" onClick={onClose}>Hủy</button><button className="primary-button" type="submit" disabled={!valid || submitting}>{submitting ? 'Đang ghi...' : 'Ghi nhận'}</button></footer>
+          <footer className="timelog-form__actions"><button type="button" className="text-button" onClick={onClose}>{t("Hủy")}</button><button className="primary-button" type="submit" disabled={!valid || submitting}>{submitting ? t("Đang ghi...") : t("Ghi nhận")}</button></footer>
         </form>
       </aside>
     </>

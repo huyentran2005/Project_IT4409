@@ -1,4 +1,13 @@
 import { apiRequest } from './apiClient'
+import { readChatbotKey, readLanguage } from '../utils/preferences'
+
+function chatHeaders(): Headers {
+  const headers = new Headers()
+  const apiKey = readChatbotKey()
+  if (apiKey) headers.set('X-Chatbot-API-Key', apiKey)
+  headers.set('Accept-Language', readLanguage())
+  return headers
+}
 
 export interface ProjectChatSource {
   file: string
@@ -24,8 +33,8 @@ export interface ProjectChatSessionSummary {
 
 export interface ProjectChatQuota {
   available: boolean
-  provider: string
-  model: string
+  provider: 'gemini' | 'openrouter' | null
+  model: string | null
   usage?: number | null
   limit?: number | null
   limitRemaining?: number | null
@@ -43,7 +52,7 @@ interface AskResponse {
 
 export const projectChatApi = {
   quota(projectId: string) {
-    return apiRequest<ProjectChatQuota>(`/api/projects/${projectId}/chatbot/quota`)
+    return apiRequest<ProjectChatQuota>(`/api/projects/${projectId}/chatbot/quota`, { headers: chatHeaders(), cache: 'no-store' })
   },
   listHistory(projectId: string) {
     return apiRequest<ProjectChatSessionSummary[]>(`/api/projects/${projectId}/chatbot/history`)
@@ -56,6 +65,7 @@ export const projectChatApi = {
   ask(projectId: string, question: string, sessionId?: string, documentIds: string[] = []) {
     return apiRequest<AskResponse>(`/api/projects/${projectId}/chatbot/ask`, {
       method: 'POST',
+      headers: chatHeaders(),
       body: JSON.stringify({ question, session_id: sessionId, document_ids: documentIds }),
     })
   },

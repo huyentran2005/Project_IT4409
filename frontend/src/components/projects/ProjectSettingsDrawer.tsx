@@ -1,3 +1,4 @@
+import { getLocale, t } from '../../utils/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectSummary, UserSummary } from '../../types/task'
 import type { ProjectDocument, ProjectInvitation, ProjectMember, ProjectRole, RolePermission } from '../../types/project'
@@ -103,7 +104,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       })
       .catch((error) => {
         if (!active) return
-        setPermissionError(error instanceof ApiError ? error.message : 'Không thể tải dữ liệu phân quyền')
+        setPermissionError(error instanceof ApiError ? error.message : t("Không thể tải dữ liệu phân quyền"))
       })
       .finally(() => {
         if (active) setLoadingSettings(false)
@@ -120,7 +121,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
         if (active) setInvitations(items)
       })
       .catch((error) => {
-        if (active) setPermissionError(error instanceof ApiError ? error.message : 'Không thể tải danh sách lời mời')
+        if (active) setPermissionError(error instanceof ApiError ? error.message : t("Không thể tải danh sách lời mời"))
       })
     return () => { active = false }
   }, [canManageMembers, project.id])
@@ -135,9 +136,9 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       const invitation = await projectApi.inviteMember(project.id, email, inviteRole)
       setInvitations((current) => [invitation, ...current.filter((item) => item.id !== invitation.id)])
       setInviteEmail('')
-      setInviteResult({ kind: 'success', message: `Đã gửi lời mời tới ${email}` })
+      setInviteResult({ kind: 'success', message: t("Đã gửi lời mời tới {0}", email) })
     } catch (error) {
-      setInviteResult({ kind: 'error', message: error instanceof ApiError ? error.message : 'Không thể gửi lời mời' })
+      setInviteResult({ kind: 'error', message: error instanceof ApiError ? error.message : t("Không thể gửi lời mời") })
     } finally {
       setInviteSending(false)
     }
@@ -151,7 +152,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       try {
         await onUpload(file)
       } catch (reason) {
-        const message = reason instanceof Error ? reason.message : 'Không thể tải tệp lên.'
+        const message = reason instanceof Error ? reason.message : t("Không thể tải tệp lên.")
         setDocumentError((current) => [current, `${file.name}: ${message}`].filter(Boolean).join(' · '))
       } finally {
         setUploadingCount((count) => Math.max(0, count - 1))
@@ -160,15 +161,15 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
   }
   const download = async (document: ProjectDocument) => {
     setDocumentError('')
-    try { await onDownload?.(document) } catch (reason) { setDocumentError(reason instanceof Error ? reason.message : 'Không thể tải tệp xuống.') }
+    try { await onDownload?.(document) } catch (reason) { setDocumentError(reason instanceof Error ? reason.message : t("Không thể tải tệp xuống.")) }
   }
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null)
   const removeDocument = async (document: ProjectDocument) => {
-    if (!window.confirm(`Xóa tài liệu “${document.name}”? Tệp sẽ bị xóa khỏi kho lưu trữ và chatbot không còn dùng tài liệu này.`)) return
+    if (!window.confirm(t("Xóa tài liệu “{0}”? Tệp sẽ bị xóa khỏi kho lưu trữ và chatbot không còn dùng tài liệu này.", document.name))) return
     setDocumentError('')
     setDeletingDocumentId(document.id)
     try { await onDelete?.(document) } catch (reason) {
-      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : 'Không thể xóa tài liệu.'}`)
+      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : t("Không thể xóa tài liệu.")}`)
     } finally { setDeletingDocumentId(null) }
   }
   const retryProcessing = async (document: ProjectDocument) => {
@@ -177,7 +178,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
     try {
       await projectApi.reprocessDocument(project.id, document.id)
     } catch (reason) {
-      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : 'Không thể đưa tệp vào hàng đợi.'}`)
+      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : t("Không thể đưa tệp vào hàng đợi.")}`)
     } finally {
       setRetryingDocumentId(null)
     }
@@ -198,7 +199,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       setMembers((current) => current.map((member) => member.id === memberId
         ? { ...member, role: { ...member.role, code: previousRole, name: roleLabels[previousRole] } }
         : member))
-      setPermissionError(error instanceof ApiError ? error.message : 'Không thể thay đổi vai trò')
+      setPermissionError(error instanceof ApiError ? error.message : t("Không thể thay đổi vai trò"))
     } finally {
       setChangingMemberId(null)
     }
@@ -214,7 +215,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       setMembers(nextMembers)
       onMembersChange(nextMembers.map(memberToUserSummary))
     } catch (error) {
-      setPermissionError(error instanceof ApiError ? error.message : 'Không thể xóa thành viên')
+      setPermissionError(error instanceof ApiError ? error.message : t("Không thể xóa thành viên"))
     } finally {
       setRemovingMemberId(null)
     }
@@ -228,7 +229,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       await projectApi.cancelInvitation(project.id, invitationId)
       setInvitations((current) => current.filter((item) => item.id !== invitationId))
     } catch (error) {
-      setPermissionError(error instanceof ApiError ? error.message : 'Không thể hủy lời mời')
+      setPermissionError(error instanceof ApiError ? error.message : t("Không thể hủy lời mời"))
     } finally {
       setCancellingInvitationId(null)
     }
@@ -254,7 +255,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       setPermissionsDirty(false)
       setPermissionsSaved(true)
     } catch (error) {
-      setPermissionError(error instanceof ApiError ? error.message : 'Không thể lưu cấu hình phân quyền')
+      setPermissionError(error instanceof ApiError ? error.message : t("Không thể lưu cấu hình phân quyền"))
     } finally {
       setSavingPermissions(false)
     }
@@ -269,37 +270,37 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
 
   return (
     <>
-      <button className="drawer-scrim" onClick={onClose} aria-label="Đóng cấu hình dự án" />
-      <aside className="project-settings" aria-label="Cấu hình dự án">
+      <button className="drawer-scrim" onClick={onClose} aria-label={t("Đóng cấu hình dự án")} />
+      <aside className="project-settings" aria-label={t("Cấu hình dự án")}>
         <header className="settings-header">
-          <div><span className="settings-icon"><Icon name="settings" size={18} /></span><div><strong>Cấu hình dự án</strong><small>{project.name}</small></div></div>
-          <button className="icon-button" onClick={onClose} aria-label="Đóng"><Icon name="close" /></button>
+          <div><span className="settings-icon"><Icon name="settings" size={18} /></span><div><strong>{t("Cấu hình dự án")}</strong><small>{project.name}</small></div></div>
+          <button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button>
         </header>
 
         <nav className="settings-tabs">
-          {tabs.map((tab) => <button className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)} key={tab.id}><Icon name={tab.icon} size={16} />{tab.label}</button>)}
+          {tabs.map((tab) => <button className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)} key={tab.id}><Icon name={tab.icon} size={16} />{t(tab.label)}</button>)}
         </nav>
 
         <div className="settings-content">
           {activeTab === 'members' && (
             <section>
-              <div className="settings-section-title"><div><h2>Danh sách thành viên</h2><p>{members.length} người đang tham gia dự án</p></div><button className="primary-button" disabled={!canManageMembers} title={canManageMembers ? 'Mời thành viên' : 'Bạn không có quyền quản lý thành viên'} onClick={() => { setInviteResult(null); setInviteOpen(true) }}><Icon name="plus" size={15} />Mời thành viên</button></div>
+              <div className="settings-section-title"><div><h2>{t("Danh sách thành viên")}</h2><p>{members.length} {t("người đang tham gia dự án")}</p></div><button className="primary-button" disabled={!canManageMembers} title={canManageMembers ? t("Mời thành viên") : t("Bạn không có quyền quản lý thành viên")} onClick={() => { setInviteResult(null); setInviteOpen(true) }}><Icon name="plus" size={15} />{t("Mời thành viên")}</button></div>
               {permissionError && <div className="invitation-result invitation-result--error">{permissionError}</div>}
               <div className="member-list">
-                {loadingSettings && <div className="settings-empty">Đang tải thành viên...</div>}
-                {!loadingSettings && members.length === 0 && <div className="settings-empty">Chưa có thành viên nào.</div>}
+                {loadingSettings && <div className="settings-empty">{t("Đang tải thành viên...")}</div>}
+                {!loadingSettings && members.length === 0 && <div className="settings-empty">{t("Chưa có thành viên nào.")}</div>}
                 {members.map((member) => {
                   const role = member.role.code
                   const locked = !canManageMembers || changingMemberId === member.id || removingMemberId === member.id || role === 'owner' || member.id === currentUserId
-                  return <div className="member-row" key={member.id}><Avatar user={memberToUserSummary(member)} size={36} /><div><strong>{member.name}</strong><span>{member.email}</span></div><SelectDropdown className={`role-badge role-badge--${role}`} value={role} disabled={locked} onChange={(value) => void changeMemberRole(member.id, value as ProjectRole)} ariaLabel={`Vai trò của ${member.name}`} options={(Object.keys(roleLabels) as ProjectRole[]).map((value) => ({ value, label: roleLabels[value], disabled: value === 'owner' || (currentRole !== 'owner' && value === 'manager') }))} /><button className="member-remove-button" disabled={locked} title={locked ? 'Không thể xóa thành viên này' : `Xóa ${member.name} khỏi dự án`} onClick={() => void removeMember(member.id)} aria-label={`Xóa ${member.name} khỏi dự án`}><Icon name="trash" size={15} /></button></div>
+                  return <div className="member-row" key={member.id}><Avatar user={memberToUserSummary(member)} size={36} /><div><strong>{member.name}</strong><span>{member.email}</span></div><SelectDropdown className={`role-badge role-badge--${role}`} value={role} disabled={locked} onChange={(value) => void changeMemberRole(member.id, value as ProjectRole)} ariaLabel={t("Vai trò của {0}", member.name)} options={(Object.keys(roleLabels) as ProjectRole[]).map((value) => ({ value, label: t(roleLabels[value]), disabled: value === 'owner' || (currentRole !== 'owner' && value === 'manager') }))} /><button className="member-remove-button" disabled={locked} title={locked ? t("Không thể xóa thành viên này") : t("Xóa {0} khỏi dự án", member.name)} onClick={() => void removeMember(member.id)} aria-label={t("Xóa {0} khỏi dự án", member.name)}><Icon name="trash" size={15} /></button></div>
                 })}
               </div>
               {canManageMembers && (
                 <div className="pending-invitations">
-                  <div className="pending-invitations__title"><div><h3>Lời mời đang chờ</h3><p>{invitations.filter((item) => item.status === 'pending').length} lời mời chưa được chấp nhận</p></div></div>
+                  <div className="pending-invitations__title"><div><h3>{t("Lời mời đang chờ")}</h3><p>{invitations.filter((item) => item.status === 'pending').length} {t("lời mời chưa được chấp nhận")}</p></div></div>
                   <div className="invitation-list">
-                    {invitations.filter((item) => item.status === 'pending').length === 0 && <div className="settings-empty">Không có lời mời đang chờ.</div>}
-                    {invitations.filter((item) => item.status === 'pending').map((invitation) => <div className="pending-invitation-row" key={invitation.id}><span className="pending-invitation-row__icon"><Icon name="mail" size={17} /></span><div><strong>{invitation.email}</strong><span>{roleLabels[invitation.roleCode]} · hết hạn {new Intl.DateTimeFormat('vi-VN').format(new Date(invitation.expiresAt))}</span></div><button disabled={cancellingInvitationId === invitation.id} onClick={() => void cancelInvitation(invitation.id)}>{cancellingInvitationId === invitation.id ? 'Đang hủy...' : 'Hủy lời mời'}</button></div>)}
+                    {invitations.filter((item) => item.status === 'pending').length === 0 && <div className="settings-empty">{t("Không có lời mời đang chờ.")}</div>}
+                    {invitations.filter((item) => item.status === 'pending').map((invitation) => <div className="pending-invitation-row" key={invitation.id}><span className="pending-invitation-row__icon"><Icon name="mail" size={17} /></span><div><strong>{invitation.email}</strong><span>{t(roleLabels[invitation.roleCode])} {t("· hết hạn")} {new Intl.DateTimeFormat(getLocale()).format(new Date(invitation.expiresAt))}</span></div><button disabled={cancellingInvitationId === invitation.id} onClick={() => void cancelInvitation(invitation.id)}>{cancellingInvitationId === invitation.id ? t("Đang hủy...") : t("Hủy lời mời")}</button></div>)}
                   </div>
                 </div>
               )}
@@ -308,25 +309,25 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
 
           {activeTab === 'roles' && (
             <section>
-              <div className="settings-section-title"><div><h2>Vai trò và phân quyền</h2><p>{canManageProject ? 'Nhấn vào từng ô để bật hoặc tắt quyền của vai trò' : 'Bạn chỉ có quyền xem cấu hình phân quyền'}</p></div><div className="permission-actions"><button className="secondary-button" disabled={!canManageProject || !permissionsDirty || savingPermissions} title={canManageProject ? 'Hoàn tác các thay đổi chưa lưu' : 'Bạn không có quyền quản lý dự án'} onClick={resetPermissions}>Hoàn tác</button><button className="primary-button" disabled={!canManageProject || !permissionsDirty || savingPermissions} title={canManageProject ? 'Lưu cấu hình phân quyền' : 'Bạn không có quyền quản lý dự án'} onClick={() => void savePermissions()}>{savingPermissions ? 'Đang lưu...' : 'Lưu thay đổi'}</button></div></div>
-              {permissionsSaved && <div className="permission-saved"><Icon name="check" size={15} />Đã lưu cấu hình phân quyền của dự án.</div>}
+              <div className="settings-section-title"><div><h2>{t("Vai trò và phân quyền")}</h2><p>{canManageProject ? t("Nhấn vào từng ô để bật hoặc tắt quyền của vai trò") : t("Bạn chỉ có quyền xem cấu hình phân quyền")}</p></div><div className="permission-actions"><button className="secondary-button" disabled={!canManageProject || !permissionsDirty || savingPermissions} title={canManageProject ? t("Hoàn tác các thay đổi chưa lưu") : t("Bạn không có quyền quản lý dự án")} onClick={resetPermissions}>{t("Hoàn tác")}</button><button className="primary-button" disabled={!canManageProject || !permissionsDirty || savingPermissions} title={canManageProject ? t("Lưu cấu hình phân quyền") : t("Bạn không có quyền quản lý dự án")} onClick={() => void savePermissions()}>{savingPermissions ? t("Đang lưu...") : t("Lưu thay đổi")}</button></div></div>
+              {permissionsSaved && <div className="permission-saved"><Icon name="check" size={15} />{t("Đã lưu cấu hình phân quyền của dự án.")}</div>}
               {permissionError && <div className="invitation-result invitation-result--error">{permissionError}</div>}
               <div className="permission-table">
-                <div className="permission-head"><span>Quyền truy cập</span>{projectRoles.map((role) => <span className={`permission-role permission-role--${role}`} key={role}>{roleLabels[role]}</span>)}</div>
-                {loadingSettings && <div className="settings-empty">Đang tải cấu hình phân quyền...</div>}
-                {rolePermissions.map((permission) => <div className="permission-row" key={permission.key}><div className="permission-name"><span className="permission-name__icon"><Icon name={permissionIcons[permission.key] ?? 'shield'} size={16} /></span><span><strong>{permission.label}</strong><small>{permission.description}</small></span></div>{projectRoles.map((role) => { const allowed = permission.roles.includes(role); const locked = !canManageProject || role === 'owner' || permission.key === 'project.view'; return <button className={`permission-toggle permission-toggle--${role} ${allowed ? 'allowed' : ''}`} disabled={locked} data-role-label={roleLabels[role]} aria-pressed={allowed} aria-label={`${allowed ? 'Tắt' : 'Bật'} quyền ${permission.label} cho ${roleLabels[role]}`} onClick={() => togglePermission(permission.key, role)} key={role}><span>{allowed ? '✓' : ''}</span></button> })}</div>)}
+                <div className="permission-head"><span>{t("Quyền truy cập")}</span>{projectRoles.map((role) => <span className={`permission-role permission-role--${role}`} key={role}>{t(roleLabels[role])}</span>)}</div>
+                {loadingSettings && <div className="settings-empty">{t("Đang tải cấu hình phân quyền...")}</div>}
+                {rolePermissions.map((permission) => <div className="permission-row" key={permission.key}><div className="permission-name"><span className="permission-name__icon"><Icon name={permissionIcons[permission.key] ?? 'shield'} size={16} /></span><span><strong>{t(permission.label)}</strong><small>{t(permission.description)}</small></span></div>{projectRoles.map((role) => { const allowed = permission.roles.includes(role); const locked = !canManageProject || role === 'owner' || permission.key === 'project.view'; return <button className={`permission-toggle permission-toggle--${role} ${allowed ? 'allowed' : ''}`} disabled={locked} data-role-label={t(roleLabels[role])} aria-pressed={allowed} aria-label={t("{0} quyền {1} cho {2}", allowed ? t('Tắt') : t('Bật'), t(permission.label), t(roleLabels[role]))} onClick={() => togglePermission(permission.key, role)} key={role}><span>{allowed ? '✓' : ''}</span></button> })}</div>)}
               </div>
             </section>
           )}
 
           {activeTab === 'documents' && (
             <section>
-              <div className="settings-section-title"><div><h2>Tài liệu dự án</h2><p>Tài liệu dùng chung cho các thành viên</p></div><button className="primary-button" disabled={!canManageDocuments} title={canManageDocuments ? 'Tải tài liệu lên' : 'Bạn không có quyền quản lý tài liệu'} onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} />{uploadingCount > 0 ? `Đang tải ${uploadingCount} tệp...` : 'Tải lên'}</button><input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void upload(files) }} /></div>
+              <div className="settings-section-title"><div><h2>{t("Tài liệu dự án")}</h2><p>{t("Tài liệu dùng chung cho các thành viên")}</p></div><button className="primary-button" disabled={!canManageDocuments} title={canManageDocuments ? t("Tải tài liệu lên") : t("Bạn không có quyền quản lý tài liệu")} onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} />{uploadingCount > 0 ? t("Đang tải {0} tệp...", uploadingCount) : t("Tải lên")}</button><input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void upload(files) }} /></div>
               {documentError && <p className="auth-error" role="alert">{documentError}</p>}
               <div className="document-list">
                {documents.map((document) => {
-                 const processingLabels = { uploaded: 'Đã tải lên', queued: 'Đang chờ xử lý', processing: 'Đang xử lý', completed: 'Đã xử lý', failed: 'Xử lý lỗi', unsupported: 'Chưa hỗ trợ xử lý' }
-                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? 'Đang gửi lại...' : 'Thử xử lý lại'}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>Tải xuống</button></>}{onDelete && canManageDocuments && <> · <button type="button" className="document-delete" disabled={deletingDocumentId === document.id} onClick={() => void removeDocument(document)}>{deletingDocumentId === document.id ? 'Đang xóa...' : 'Xóa'}</button></>}</span></div><time>{new Intl.DateTimeFormat('vi-VN').format(new Date(document.updatedAt))}</time></div>
+                 const processingLabels = { uploaded: t("Đã tải lên"), queued: t("Đang chờ xử lý"), processing: t("Đang xử lý"), completed: t("Đã xử lý"), failed: t("Xử lý lỗi"), unsupported: t("Chưa hỗ trợ xử lý") }
+                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? t("Đang gửi lại...") : t("Thử xử lý lại")}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>{t("Tải xuống")}</button></>}{onDelete && canManageDocuments && <> · <button type="button" className="document-delete" disabled={deletingDocumentId === document.id} onClick={() => void removeDocument(document)}>{deletingDocumentId === document.id ? t("Đang xóa...") : t("Xóa")}</button></>}</span></div><time>{new Intl.DateTimeFormat(getLocale()).format(new Date(document.updatedAt))}</time></div>
                }
                )}
               </div>
@@ -336,34 +337,34 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       </aside>
 
       {inviteOpen && (
-        <div className="modal-layer" role="dialog" aria-modal="true" aria-label="Mời thành viên">
-          <button className="modal-scrim" disabled={inviteSending} onClick={() => setInviteOpen(false)} aria-label="Đóng" />
+        <div className="modal-layer" role="dialog" aria-modal="true" aria-label={t("Mời thành viên")}>
+          <button className="modal-scrim" disabled={inviteSending} onClick={() => setInviteOpen(false)} aria-label={t("Đóng")} />
           <form className="create-modal invite-member-modal" onSubmit={(event) => void invite(event)}>
             <div className="create-modal__header">
-              <div><span>{project.key}</span><h2>Mời thành viên</h2></div>
-              <button type="button" className="icon-button" disabled={inviteSending} onClick={() => setInviteOpen(false)} aria-label="Đóng"><Icon name="close" /></button>
+              <div><span>{project.key}</span><h2>{t("Mời thành viên")}</h2></div>
+              <button type="button" className="icon-button" disabled={inviteSending} onClick={() => setInviteOpen(false)} aria-label={t("Đóng")}><Icon name="close" /></button>
             </div>
 
             {inviteResult?.kind === 'success' ? (
               <div className="invite-member-success">
                 <span><Icon name="check" size={22} /></span>
-                <strong>Đã gửi lời mời</strong>
-                <p>{inviteResult.message}. Người nhận cần đăng nhập đúng email để chấp nhận.</p>
+                <strong>{t("Đã gửi lời mời")}</strong>
+                <p>{inviteResult.message}{t(". Người nhận cần đăng nhập đúng email để chấp nhận.")}</p>
               </div>
             ) : (
               <>
-                <p className="invite-member-modal__intro">Gửi lời mời tham gia <strong>{project.name}</strong> qua email.</p>
-                <label>Email người nhận<input autoFocus required type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="email@company.com" /></label>
-                <label className="invite-member-role">Vai trò<SelectDropdown value={inviteRole} onChange={(value) => setInviteRole(value as ProjectRole)} ariaLabel="Vai trò thành viên mới" options={[...(currentRole === 'owner' ? [{ value: 'manager', label: 'Quản lý' }] : []), { value: 'member', label: 'Thành viên' }, { value: 'viewer', label: 'Chỉ xem' }]} /></label>
+                <p className="invite-member-modal__intro">{t("Gửi lời mời tham gia")} <strong>{project.name}</strong> {t('qua email.')}</p>
+                <label>{t("Email người nhận")}<input autoFocus required type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="email@company.com" /></label>
+                <label className="invite-member-role">{t("Vai trò")}<SelectDropdown value={inviteRole} onChange={(value) => setInviteRole(value as ProjectRole)} ariaLabel={t("Vai trò thành viên mới")} options={[...(currentRole === 'owner' ? [{ value: 'manager', label: t("Quản lý") }] : []), { value: 'member', label: t("Thành viên") }, { value: 'viewer', label: t("Chỉ xem") }]} /></label>
                 {inviteResult?.kind === 'error' && <div className="invitation-result invitation-result--error">{inviteResult.message}</div>}
               </>
             )}
 
             <div className="create-modal__actions">
               {inviteResult?.kind === 'success' ? (
-                <button className="primary-button" type="button" onClick={() => setInviteOpen(false)}>Đóng</button>
+                <button className="primary-button" type="button" onClick={() => setInviteOpen(false)}>{t("Đóng")}</button>
               ) : (
-                <><button type="button" className="secondary-button" disabled={inviteSending} onClick={() => setInviteOpen(false)}>Hủy</button><button className="primary-button" disabled={inviteSending} type="submit"><Icon name="mail" size={16} />{inviteSending ? 'Đang gửi...' : 'Gửi lời mời'}</button></>
+                <><button type="button" className="secondary-button" disabled={inviteSending} onClick={() => setInviteOpen(false)}>{t("Hủy")}</button><button className="primary-button" disabled={inviteSending} type="submit"><Icon name="mail" size={16} />{inviteSending ? t("Đang gửi...") : t("Gửi lời mời")}</button></>
               )}
             </div>
           </form>

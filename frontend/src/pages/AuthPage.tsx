@@ -1,3 +1,4 @@
+import { t } from '../utils/i18n'
 import { useState } from 'react'
 import { Icon } from '../components/ui/Icon'
 import type { SsoProvider } from '../services/authApi'
@@ -31,22 +32,22 @@ export function AuthPage({ initialMode = 'login', onAuthenticate, onSso }: AuthP
     const password = String(form.get('password') ?? '')
     const phone = String(form.get('phone') ?? '')
     if (mode === 'register' && !/^[0-9]{10}$/.test(phone)) {
-      setError('Số điện thoại phải gồm đúng 10 chữ số.')
+      setError(t("Số điện thoại phải gồm đúng 10 chữ số."))
       return
     }
     if (mode === 'register' && password.length < 8) {
-      setError('Mật khẩu cần tối thiểu 8 ký tự.')
+      setError(t("Mật khẩu cần tối thiểu 8 ký tự."))
       return
     }
     if (mode === 'register' && password !== String(form.get('confirmPassword') ?? '')) {
-      setError('Mật khẩu nhập lại chưa khớp.')
+      setError(t("Mật khẩu nhập lại chưa khớp."))
       return
     }
     setSubmitting(true)
     try {
       await onAuthenticate({ mode, name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), phone, password })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể xác thực. Vui lòng thử lại.')
+      setError(reason instanceof Error ? reason.message : t("Không thể xác thực. Vui lòng thử lại."))
     } finally {
       setSubmitting(false)
     }
@@ -55,21 +56,21 @@ export function AuthPage({ initialMode = 'login', onAuthenticate, onSso }: AuthP
   return <main className="auth-page">
     <div className="auth-brand"><span className="brand__mark"><span /><span /><span /></span><strong>TaskFlow</strong></div>
     <section className={`auth-card auth-card--${mode}`}>
-      <header><h1>{mode === 'login' ? 'Chào mừng bạn' : 'Tạo tài khoản'}</h1><p>{mode === 'login' ? 'Đăng nhập để tiếp tục quản lý công việc' : 'Đăng ký để bắt đầu quản lý dự án của bạn'}</p></header>
+      <header><h1>{mode === 'login' ? t("Chào mừng bạn") : t("Tạo tài khoản")}</h1><p>{mode === 'login' ? t("Đăng nhập để tiếp tục quản lý công việc") : t("Đăng ký để bắt đầu quản lý dự án của bạn")}</p></header>
       <form onSubmit={submit}>
-        {mode === 'register' && <label>Họ tên<div className="auth-input"><Icon name="user" size={20} /><input name="name" required placeholder="Nguyễn Văn A" autoComplete="name" /></div></label>}
+        {mode === 'register' && <label>{t("Họ tên")}<div className="auth-input"><Icon name="user" size={20} /><input name="name" required placeholder={t("Nguyễn Văn A")} autoComplete="name" /></div></label>}
         <label>Email<div className="auth-input"><Icon name="mail" size={20} /><input name="email" required type="email" placeholder="email@example.com" autoComplete="email" /></div></label>
-        {mode === 'register' && <label>Số điện thoại<div className="auth-input"><Icon name="phone" size={20} /><input name="phone" type="tel" required inputMode="numeric" minLength={10} pattern="[0-9]{10}" title="Số điện thoại phải gồm đúng 10 chữ số" onInvalid={() => setError('Số điện thoại phải gồm đúng 10 chữ số.')} placeholder="0912345678" autoComplete="tel" /></div></label>}
-        <label>Mật khẩu{mode === 'login' && <button className="forgot-password" type="button" onClick={() => setError('Nhập email và liên hệ quản trị viên để được cấp lại mật khẩu.')}>Quên mật khẩu?</button>}<div className="auth-input"><Icon name="lock" size={20} /><input name="password" required minLength={mode === 'register' ? 8 : undefined} type={showPassword ? 'text' : 'password'} placeholder={mode === 'login' ? 'Nhập mật khẩu' : 'Tạo mật khẩu'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}><Icon name="eye" size={19} /></button></div></label>
-        {mode === 'register' && <label>Nhập lại mật khẩu<div className="auth-input"><Icon name="lock" size={20} /><input name="confirmPassword" required minLength={8} type={showPassword ? 'text' : 'password'} placeholder="Nhập lại mật khẩu" autoComplete="new-password" /></div></label>}
+        {mode === 'register' && <label>{t("Số điện thoại")}<div className="auth-input"><Icon name="phone" size={20} /><input name="phone" type="tel" required inputMode="numeric" minLength={10} pattern="[0-9]{10}" title={t("Số điện thoại phải gồm đúng 10 chữ số")} onInvalid={() => setError(t("Số điện thoại phải gồm đúng 10 chữ số."))} placeholder="0912345678" autoComplete="tel" /></div></label>}
+        <label>{t("Mật khẩu")}{mode === 'login' && <button className="forgot-password" type="button" onClick={() => setError(t("Nhập email và liên hệ quản trị viên để được cấp lại mật khẩu."))}>{t("Quên mật khẩu?")}</button>}<div className="auth-input"><Icon name="lock" size={20} /><input name="password" required minLength={mode === 'register' ? 8 : undefined} type={showPassword ? 'text' : 'password'} placeholder={mode === 'login' ? t("Nhập mật khẩu") : t("Tạo mật khẩu")} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? t("Ẩn mật khẩu") : t("Hiện mật khẩu")}><Icon name="eye" size={19} /></button></div></label>
+        {mode === 'register' && <label>{t("Nhập lại mật khẩu")}<div className="auth-input"><Icon name="lock" size={20} /><input name="confirmPassword" required minLength={8} type={showPassword ? 'text' : 'password'} placeholder={t("Nhập lại mật khẩu")} autoComplete="new-password" /></div></label>}
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <button className="auth-submit" disabled={submitting} type="submit">{submitting ? 'Đang xử lý...' : mode === 'login' ? 'Đăng nhập' : 'Đăng ký'}</button>
+        <button className="auth-submit" disabled={submitting} type="submit">{submitting ? t("Đang xử lý...") : mode === 'login' ? t("Đăng nhập") : t("Đăng ký")}</button>
       </form>
       {mode === 'login' && <div className="login-sso">
-        <div className="auth-divider"><span>Hoặc tiếp tục với</span></div>
+        <div className="auth-divider"><span>{t("Hoặc tiếp tục với")}</span></div>
         <div className="sso-buttons"><button type="button" onClick={() => onSso('google')}><GoogleMark /><span>Google</span></button><button type="button" onClick={() => onSso('github')}><GithubMark /><span>GitHub</span></button></div>
       </div>}
-      <footer>{mode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>{mode === 'login' ? 'Đăng ký' : 'Đăng nhập'}</button></footer>
+      <footer>{mode === 'login' ? t("Chưa có tài khoản?") : t("Đã có tài khoản?")} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>{mode === 'login' ? t("Đăng ký") : t("Đăng nhập")}</button></footer>
     </section>
   </main>
 }

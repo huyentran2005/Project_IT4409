@@ -1,3 +1,4 @@
+import { getLocale, t } from '../utils/i18n'
 import { useEffect, useState } from 'react'
 
 import { ApiError } from '../services/apiClient'
@@ -20,15 +21,15 @@ export function InvitationPage({ token }: InvitationPageProps) {
       .then((data) => {
         setInvitation(data)
         if (data.status === 'accepted') {
-          setResult({ kind: 'success', message: 'Lời mời này đã được chấp nhận.' })
+          setResult({ kind: 'success', message: t("Lời mời này đã được chấp nhận.") })
         } else if (data.status === 'expired') {
-          setResult({ kind: 'error', message: 'Lời mời này đã hết hạn.' })
+          setResult({ kind: 'error', message: t("Lời mời này đã hết hạn.") })
         }
       })
       .catch((error) => {
         setResult({
           kind: 'error',
-          message: error instanceof ApiError ? error.message : 'Không thể tải thông tin lời mời',
+          message: error instanceof ApiError ? error.message : t("Không thể tải thông tin lời mời"),
         })
       })
       .finally(() => setLoading(false))
@@ -45,7 +46,7 @@ export function InvitationPage({ token }: InvitationPageProps) {
     } catch (error) {
       setResult({
         kind: 'error',
-        message: error instanceof ApiError ? error.message : 'Không thể xử lý lời mời',
+        message: error instanceof ApiError ? error.message : t("Không thể xử lý lời mời"),
       })
     } finally {
       setSubmitting(null)
@@ -61,13 +62,13 @@ export function InvitationPage({ token }: InvitationPageProps) {
         </header>
 
         {loading ? (
-          <div className="invitation-loading">Đang tải thông tin lời mời...</div>
+          <div className="invitation-loading">{t("Đang tải thông tin lời mời...")}</div>
         ) : invitation ? (
           <>
-            <p className="invitation-card__eyebrow">Lời mời tham gia dự án</p>
-            <h1>Bạn được mời cộng tác</h1>
+            <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
+            <h1>{t("Bạn được mời cộng tác")}</h1>
             <p className="invitation-card__intro">
-              <strong>{invitation.inviterName}</strong> đã mời bạn tham gia dự án với vai trò <strong>{invitation.roleName}</strong>.
+              <strong>{invitation.inviterName}</strong> {t("đã mời bạn tham gia dự án với vai trò")} <strong>{t(invitation.roleName)}</strong>.
             </p>
 
             <div className="invitation-project">
@@ -75,21 +76,21 @@ export function InvitationPage({ token }: InvitationPageProps) {
                 {invitation.projectKey.slice(0, 2).toUpperCase()}
               </span>
               <span className="invitation-project__content">
-                <small>Dự án</small>
+                <small>{t("Dự án")}</small>
                 <strong>{invitation.projectName}</strong>
-                <span>{invitation.projectKey} · {invitation.roleName}</span>
+                <span>{invitation.projectKey} · {t(invitation.roleName)}</span>
               </span>
             </div>
 
             <dl className="invitation-meta">
-              <div><dt>Tài khoản nhận lời mời</dt><dd>{invitation.email}</dd></div>
-              <div><dt>Hết hạn</dt><dd>{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invitation.expiresAt))}</dd></div>
+              <div><dt>{t("Tài khoản nhận lời mời")}</dt><dd>{invitation.email}</dd></div>
+              <div><dt>{t("Hết hạn")}</dt><dd>{new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invitation.expiresAt))}</dd></div>
             </dl>
           </>
         ) : (
           <>
-            <p className="invitation-card__eyebrow">Lời mời tham gia dự án</p>
-            <h1>Không thể mở lời mời</h1>
+            <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
+            <h1>{t("Không thể mở lời mời")}</h1>
           </>
         )}
 
@@ -98,16 +99,14 @@ export function InvitationPage({ token }: InvitationPageProps) {
         {invitation?.status === 'pending' && result?.kind !== 'success' ? (
           <div className="invitation-actions">
             <button className="secondary-button" disabled={submitting !== null} onClick={() => void act('reject')}>
-              {submitting === 'reject' ? 'Đang xử lý...' : 'Từ chối'}
+              {submitting === 'reject' ? t("Đang xử lý...") : t("Từ chối")}
             </button>
             <button className="primary-button" disabled={submitting !== null} onClick={() => void act('accept')}>
-              {submitting === 'accept' ? 'Đang xử lý...' : 'Chấp nhận'}
+              {submitting === 'accept' ? t("Đang xử lý...") : t("Chấp nhận")}
             </button>
           </div>
         ) : invitation && result?.kind === 'success' ? (
-          <button className="primary-button" onClick={() => window.location.assign('/')}>
-            Về trang chính
-          </button>
+          <button className="primary-button" onClick={() => window.location.assign('/')}>{t("Về trang chính")}</button>
         ) : null}
       </section>
     </main>

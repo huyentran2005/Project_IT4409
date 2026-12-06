@@ -1,3 +1,4 @@
+import { t } from './utils/i18n'
 import { useState, useEffect, useCallback } from 'react'
 
 import './styles/index.css'
@@ -19,6 +20,8 @@ import { InvitationPage } from './pages/InvitationPage'
 import { authApi, type LoginPayload, type RegisterPayload, type SsoProvider } from './services/authApi'
 import { taskApi } from './services/taskApi'
 import type { AppNotification } from './services/notificationApi'
+import { AccountSettings } from './components/layout/AccountSettings'
+import { readLanguage, readTheme, saveChatbotKey, type Language, type Theme } from './utils/preferences'
 import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from './types/task'
 
 function App() {
@@ -43,10 +46,32 @@ function App() {
   const [timesheetVersion, setTimesheetVersion] = useState(0)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem('taskflow-sidebar-hidden') === 'true')
-  const [dark, setDark] = useState(false)
+  const [theme, setTheme] = useState(readTheme)
+  const [language, setLanguage] = useState(readLanguage)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [chatSettingsVersion, setChatSettingsVersion] = useState(0)
   const [activeSection, setActiveSection] = useState('Tổng quan')
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.documentElement.dataset.theme = theme
+  }, [language, theme])
+
+  const changeTheme = (value: Theme) => {
+    localStorage.setItem('taskflow-theme', value)
+    setTheme(value)
+  }
+
+  const saveSettings = (nextLanguage: Language, nextTheme: Theme, apiKey: string) => {
+    localStorage.setItem('taskflow-language', nextLanguage)
+    setLanguage(nextLanguage)
+    changeTheme(nextTheme)
+    saveChatbotKey(apiKey)
+    setChatSettingsVersion((version) => version + 1)
+    setSettingsOpen(false)
+  }
 
   useEffect(() => {
     if (!selectedTaskId) {
@@ -102,7 +127,7 @@ function App() {
     const error = params.get('error')
 
     if (error) {
-      alert(`Đăng nhập thất bại: ${decodeURIComponent(error)}`)
+      alert(t("Đăng nhập thất bại: {0}", decodeURIComponent(error)))
       window.history.replaceState({}, '', '/')
       return
     }
@@ -153,10 +178,12 @@ function App() {
       await authApi.logout(refreshToken)
     } catch {
       alert(
-        'Chưa xác nhận được việc thu hồi phiên trên máy chủ. ' +
-        'Dữ liệu đăng nhập trên trình duyệt sẽ được xóa.'
+        t("Chưa xác nhận được việc thu hồi phiên trên máy chủ. ") +
+        t("Dữ liệu đăng nhập trên trình duyệt sẽ được xóa.")
       )
     } finally {
+      saveChatbotKey('')
+      setSettingsOpen(false)
       localStorage.removeItem('taskflow-authenticated')
       localStorage.removeItem('taskflow-token')
       localStorage.removeItem('taskflow-refresh-token')
@@ -170,7 +197,7 @@ function App() {
       await save()
       return true
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Không thể lưu công việc. Vui lòng thử lại.')
+      alert(error instanceof Error ? error.message : t("Không thể lưu công việc. Vui lòng thử lại."))
       return false
     }
   }
@@ -232,7 +259,7 @@ function App() {
     await taskApi.getTask(notification.taskId)
     const nextBoard = await loadProject(notification.projectId)
     const task = nextBoard.columns.flatMap((column) => column.tasks).find((item) => item.id === notification.taskId)
-    if (!task) throw new Error('Công việc không còn tồn tại hoặc bạn không có quyền truy cập.')
+    if (!task) throw new Error(t("Công việc không còn tồn tại hoặc bạn không có quyền truy cập."))
     setQuery('')
     setFilter('all')
     setActiveSection('Dự án')
@@ -265,7 +292,7 @@ function App() {
       await logTime(taskId, input)
       setTimesheetVersion((value) => value + 1)
       return true
-    } catch (error) { alert(error instanceof Error ? error.message : 'Không thể ghi giờ.'); return false }
+    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể ghi giờ.")); return false }
   }
   const deleteSelectedTime = async (entryId: string): Promise<boolean> => {
     if (!selectedTask) return false
@@ -274,7 +301,7 @@ function App() {
       await removeTimesheet(taskId, entryId)
       setTimesheetVersion((value) => value + 1)
       return true
-    } catch (error) { alert(error instanceof Error ? error.message : 'Không thể xóa bản ghi.'); return false }
+    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể xóa bản ghi.")); return false }
   }
   const commentOnSelectedTask = async (body: string, mentionIds: string[] = []): Promise<boolean> => {
     if (!selectedTask) return false
@@ -282,7 +309,7 @@ function App() {
     try {
       await addComment(taskId, body, mentionIds)
       return true
-    } catch (error) { alert(error instanceof Error ? error.message : 'Không thể gửi bình luận.'); return false }
+    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể gửi bình luận.")); return false }
   }
   const deleteSelectedComment = async (commentId: string): Promise<boolean> => {
     if (!selectedTask) return false
@@ -290,7 +317,7 @@ function App() {
     try {
       await removeComment(taskId, commentId)
       return true
-    } catch (error) { alert(error instanceof Error ? error.message : 'Không thể xóa bình luận.'); return false }
+    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể xóa bình luận.")); return false }
   }
   const logTimeForTask = async (taskId: string, input: TimesheetInput) => {
     await logTime(taskId, input)
@@ -315,14 +342,14 @@ function App() {
   if (invitationToken) return <InvitationPage token={invitationToken} />
 
   return (
-    <div className={`app${dark ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
+    <div className={`app${theme === 'dark' ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onCreateProject={() => setCreatingProject(true)} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
-        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? 'Hồ sơ cá nhân' : board.project.name} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => setDark((value) => !value)} onProfile={() => setActiveSection('Hồ sơ')} onLogout={logout} onOpenNotification={openNotification} />
-        {loading && <div className="loading-state">Đang tải dữ liệu...</div>}
+        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
+        {loading && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onOpenTask={openTask} />}
-        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} />}
+        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} />}
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} projects={projects} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>
@@ -331,6 +358,7 @@ function App() {
       {creating && <CreateTaskModal projectName={board.project.name} members={board.project.members} initialStatus={creatingStatus} onClose={() => setCreating(false)} onCreate={addTask} />}
       {creatingProject && <CreateProjectModal onClose={() => setCreatingProject(false)} onCreate={async (input) => { await createProject(input); setActiveSection('Dự án') }} />}
       {loggingTime && <LogTimeDrawer projects={projects} tasks={allTasks} defaultProjectId={selectedTask?.projectId ?? board.project.id} defaultTaskId={selectedTask?.id} onClose={() => setLoggingTime(false)} onSubmit={logTimeForTask} />}
+      {settingsOpen && <AccountSettings language={language} theme={theme} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
     </div>
   )
 }

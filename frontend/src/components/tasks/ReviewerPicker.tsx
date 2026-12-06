@@ -1,3 +1,4 @@
+import { t } from '../../utils/i18n'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
@@ -49,7 +50,7 @@ export function ReviewerPicker({ members, reviewer, required = false, onChange }
           aria-invalid={required && !reviewer}
           onClick={() => setOpen((current) => !current)}
         >
-          <span>{reviewer ? 'Đã chọn 1 người' : 'Chọn người duyệt'}</span>
+          <span>{reviewer ? t("Đã chọn 1 người") : t("Chọn người duyệt")}</span>
           <Icon name="chevron" size={17} />
         </button>
         {open && <div className="assignee-picker__dropdown" id={optionsId}>
@@ -65,8 +66,8 @@ export function ReviewerPicker({ members, reviewer, required = false, onChange }
                   setQuery('')
                 }
               }}
-              placeholder="Tìm theo tên hoặc email..."
-              aria-label="Tìm người duyệt"
+              placeholder={t("Tìm theo tên hoặc email...")}
+              aria-label={t("Tìm người duyệt")}
             />
           </label>
           <div className="assignee-picker__options" role="listbox">
@@ -78,14 +79,14 @@ export function ReviewerPicker({ members, reviewer, required = false, onChange }
                 {selected && <Icon name="check" size={18} />}
               </button>
             })}
-            {!filteredMembers.length && <p>Không tìm thấy thành viên phù hợp.</p>}
+            {!filteredMembers.length && <p>{t("Không tìm thấy thành viên phù hợp.")}</p>}
           </div>
         </div>}
       </div>
       {reviewer && <div className="assignee-picker__selected">
         <span className="assignee-chip"><Avatar user={reviewer} size={25} /><span>{reviewer.name}</span></span>
       </div>}
-      {required && !reviewer && <small className="reviewer-picker__message">Hãy chọn người duyệt để chuyển sang “Đang duyệt”.</small>}
+      {required && !reviewer && <small className="reviewer-picker__message">{t("Hãy chọn người duyệt để chuyển sang “Đang duyệt”.")}</small>}
     </div>
   )
 }

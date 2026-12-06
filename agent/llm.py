@@ -1,46 +1,38 @@
 import json
-import os
 import re
 from pathlib import Path
 
 import httpx
 
 from .config import settings
+from .providers import GEMINI_API, GEMINI_CHAT_MODEL, OPENROUTER_API, provider_for_key
 
 
-async def _call_llm(prompt: str) -> str:
-    """Gọi model chat đang chọn trong cấu hình."""
+async def _call_llm(prompt: str, api_key: str) -> str:
+    """Chọn model từ API key của người dùng."""
+    provider = provider_for_key(api_key)
     async with httpx.AsyncClient(timeout=60) as http:
-        if settings.llm_provider == "gemini":
-            key = os.getenv("GEMINI_API_KEY")
-            if not key:
-                raise RuntimeError("Thiếu GEMINI_API_KEY")
-            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+        if provider == "gemini":
             response = await http.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": key},
+                f"{GEMINI_API}/{GEMINI_CHAT_MODEL}:generateContent",
+                headers={"x-goog-api-key": api_key},
                 json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1}},
             )
-        elif settings.llm_provider == "openrouter":
-            key = os.getenv("OPENROUTER_API_KEY")
-            if not key:
-                raise RuntimeError("Thiếu OPENROUTER_API_KEY")
+        else:
             response = await http.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
+                f"{OPENROUTER_API}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+                    "model": settings.openrouter_model,
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.1,
                 },
             )
-        else:
-            raise ValueError("LLM_PROVIDER chỉ nhận 'gemini' hoặc 'openrouter'")
         response.raise_for_status()
         data = response.json()
         content = (
             data["candidates"][0]["content"]["parts"][0]["text"]
-            if settings.llm_provider == "gemini"
+            if provider == "gemini"
             else data["choices"][0]["message"]["content"]
         )
         if not isinstance(content, str) or not content.strip():
@@ -49,7 +41,7 @@ async def _call_llm(prompt: str) -> str:
 
 
 async def analyze_question(
-    question: str, history: list[dict] | None = None
+    question: str, history: list[dict] | None = None, *, api_key: str
 ) -> list[str]:
     """Dùng LLM tách câu hỏi nhiều ý thành các truy vấn độc lập."""
     history_text = ""
@@ -58,7 +50,7 @@ async def analyze_question(
             f"{item['role']}: {str(item['content'])[-1200:]}" for item in history[-8:]
         )
     prompt = (
-        "Phân tích câu hỏi tiếng Việt để phục vụ tìm kiếm tài liệu. "
+        "Phân tích câu hỏi để phục vụ tìm kiếm tài liệu. Giữ ngôn ngữ của câu hỏi. "
         "Nếu câu hỏi có nhiều ý hoặc nhiều câu hỏi con, hãy tách thành các truy vấn ngắn, "
         "mỗi truy vấn tập trung vào một ý và vẫn giữ đủ ngữ cảnh cần thiết. "
         "Dùng lịch sử gần đây để làm rõ các câu hỏi tiếp nối ngắn hoặc đại từ. "
@@ -67,14 +59,14 @@ async def analyze_question(
         f"Câu hỏi: {question}{history_text}"
     )
     try:
-        raw = await _call_llm(prompt)
+        raw = await _call_llm(prompt, api_key)
         start, end = raw.find("["), raw.rfind("]")
         parsed = json.loads(raw[start : end + 1]) if start >= 0 and end > start else None
         if isinstance(parsed, list):
             questions = [item.strip() for item in parsed if isinstance(item, str) and item.strip()]
             if questions:
                 return questions[:5]
-    except (httpx.HTTPError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError):
         pass
     return [question]
 
@@ -84,6 +76,8 @@ def build_prompt(
     contexts: list[dict],
     sub_questions: list[str] | None = None,
     history: list[dict] | None = None,
+    *,
+    language: str = "vi",
 ) -> str:
     """Tạo prompt có đánh số context để LLM trích nguồn."""
     evidence = "\n\n".join(
@@ -100,10 +94,11 @@ def build_prompt(
         conversation = "LỊCH SỬ CHAT GẦN ĐÂY (chỉ dùng để hiểu mạch hội thoại):\n" + "\n".join(
             f"{item['role']}: {str(item['content'])[-1200:]}" for item in history[-8:]
         ) + "\n\n"
+    answer_language = "tiếng Anh" if language == "en" else "tiếng Việt"
     return (
         "Bạn là trợ lý hỏi đáp tài liệu. Chỉ dùng NGỮ CẢNH dưới đây; nếu thiếu dữ liệu hãy nói rõ. "
         "Lịch sử chỉ giúp hiểu câu hỏi tiếp nối; mọi kết luận phải được hỗ trợ bởi NGỮ CẢNH hiện tại. "
-        "Trả lời tiếng Việt ngắn gọn, bỏ câu mở đầu rườm rà. Dùng Markdown chuẩn: tiêu đề, đoạn văn, "
+        f"Trả lời bằng {answer_language} ngắn gọn, bỏ câu mở đầu rườm rà. Dùng Markdown chuẩn: tiêu đề, đoạn văn, "
         "danh sách gạch đầu dòng và chữ đậm khi phù hợp; mỗi ý chính nằm trên một dòng. "
         "Không chèn số trích dẫn dạng [n] vào cuối câu hoặc đoạn; nguồn được hiển thị riêng bên dưới câu trả lời. "
         "Dùng ký tự mũi tên Unicode (→, ←, ↔), không viết mũi tên bằng LaTeX hoặc ký hiệu $. "
@@ -117,8 +112,11 @@ async def generate_answer(
     contexts: list[dict],
     sub_questions: list[str] | None = None,
     history: list[dict] | None = None,
+    *,
+    api_key: str,
+    language: str = "vi",
 ) -> str:
     """Gọi Gemini hoặc OpenRouter để sinh câu trả lời từ context."""
-    prompt = build_prompt(question, contexts, sub_questions, history)
-    answer = await _call_llm(prompt)
+    prompt = build_prompt(question, contexts, sub_questions, history, language=language)
+    answer = await _call_llm(prompt, api_key)
     return re.sub(r"\s*\[\d+\](?=\s*(?:\n|$))", "", answer)

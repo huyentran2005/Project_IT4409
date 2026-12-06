@@ -1,3 +1,4 @@
+import { getLocale, t } from '../../utils/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notificationApi, type AppNotification, type NotificationPage } from '../../services/notificationApi'
 import { Icon } from '../ui/Icon'
@@ -25,7 +26,7 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
         setError('')
       }
     }).catch(() => {
-      if (mounted.current && id === requestId.current) setError('Không tải được thông báo. Vui lòng thử lại.')
+      if (mounted.current && id === requestId.current) setError(t("Không tải được thông báo. Vui lòng thử lại."))
     })
   }, [page])
 
@@ -65,14 +66,14 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
     try {
       if (notification) {
         await notificationApi.read(notification.id)
-        if (notification.taskDeleted) setNotice('Công việc này đã bị xóa. Thông báo đã được đánh dấu đã đọc.')
+        if (notification.taskDeleted) setNotice(t("Công việc này đã bị xóa. Thông báo đã được đánh dấu đã đọc."))
         else if (notification.taskId && notification.projectId) {
           await onOpenTask(notification)
           if (mounted.current) setOpen(false)
         }
       } else await notificationApi.readAll()
     } catch (reason) {
-      if (mounted.current) setError(reason instanceof Error ? reason.message : 'Không thể xử lý thông báo.')
+      if (mounted.current) setError(reason instanceof Error ? reason.message : t("Không thể xử lý thông báo."))
     } finally {
       acting.current = false
       if (mounted.current) {
@@ -87,24 +88,24 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
   }
 
   return <div className="notification-menu" ref={menu}>
-    <button className="icon-button notification-button" aria-label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'} aria-expanded={open} aria-controls="notification-panel" onClick={() => {
+    <button className="icon-button notification-button" aria-label={unread ? t("Thông báo, {0} chưa đọc", unread) : t("Thông báo")} aria-expanded={open} aria-controls="notification-panel" onClick={() => {
       setOpen((value) => !value)
       if (!open) { setNotice(''); void load() }
     }}><Icon name="bell" />{unread > 0 && <span className="notification-count">{unread > 99 ? '99+' : unread}</span>}</button>
-    {open && <section className="notification-popover notification-panel" id="notification-panel" aria-label="Thông báo">
-      <header><strong>Thông báo {unread > 0 && `(${unread} chưa đọc)`}</strong><button aria-label="Đóng thông báo" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button></header>
-      <div className="notification-tools"><button disabled={busy} onClick={() => void load()}>Làm mới</button><button disabled={busy || unread === 0} onClick={() => void act()}>Đọc tất cả</button></div>
+    {open && <section className="notification-popover notification-panel" id="notification-panel" aria-label={t("Thông báo")}>
+      <header><strong>{t("Thông báo")} {unread > 0 && t("({0} chưa đọc)", unread)}</strong><button aria-label={t("Đóng thông báo")} onClick={() => setOpen(false)}><Icon name="close" size={14} /></button></header>
+      <div className="notification-tools"><button disabled={busy} onClick={() => void load()}>{t("Làm mới")}</button><button disabled={busy || unread === 0} onClick={() => void act()}>{t("Đọc tất cả")}</button></div>
       {error && <div className="notification-feedback" role="alert">{error}</div>}
       {notice && <div className="notification-feedback" role="status">{notice}</div>}
-      {!current && !error && <div className="view-empty" role="status">Đang tải thông báo...</div>}
+      {!current && !error && <div className="view-empty" role="status">{t("Đang tải thông báo...")}</div>}
       {current && <>
         <div className="notification-items" aria-busy={busy}>
           {current.items.map((item) => <button key={item.id} className={`notification-item${item.readAt ? '' : ' unread'}`} disabled={busy} onClick={() => void act(item)}>
-            <i aria-hidden="true" /><span><strong>{item.title}</strong><span className="notification-task">{item.taskTitle}</span><small>{item.projectName} · {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}{!item.readAt && ' · Chưa đọc'}</small></span>
+            <i aria-hidden="true" /><span><strong>{item.title}</strong><span className="notification-task">{item.taskTitle}</span><small>{item.projectName} · {new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}{!item.readAt && t(" · Chưa đọc")}</small></span>
           </button>)}
-          {!current.items.length && !error && <div className="view-empty">{page ? 'Không còn thông báo ở trang này.' : 'Chưa có thông báo.'}</div>}
+          {!current.items.length && !error && <div className="view-empty">{page ? t("Không còn thông báo ở trang này.") : t("Chưa có thông báo.")}</div>}
         </div>
-        {(page > 0 || current.hasMore) && <div className="notification-pagination"><button disabled={busy || page === 0} onClick={() => setPage((value) => value - 1)}>Trước</button><span>Trang {page + 1}</span><button disabled={busy || !current.hasMore} onClick={() => setPage((value) => value + 1)}>Sau</button></div>}
+        {(page > 0 || current.hasMore) && <div className="notification-pagination"><button disabled={busy || page === 0} onClick={() => setPage((value) => value - 1)}>{t("Trước")}</button><span>Trang {page + 1}</span><button disabled={busy || !current.hasMore} onClick={() => setPage((value) => value + 1)}>Sau</button></div>}
       </>}
     </section>}
   </div>

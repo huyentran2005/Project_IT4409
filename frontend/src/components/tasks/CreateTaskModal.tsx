@@ -1,3 +1,4 @@
+import { t } from '../../utils/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CreateTaskInput, TaskPriority, TaskStatus, TaskType, UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
@@ -69,21 +70,21 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
       await onCreate({ title: title.trim(), description: description.trim(), type, priority, status, assigneeIds, startDate, endDate })
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể tạo công việc. Vui lòng thử lại.')
+      setError(reason instanceof Error ? reason.message : t("Không thể tạo công việc. Vui lòng thử lại."))
     } finally {
       setSubmitting(false)
     }
   }
   return (
-    <div className="modal-layer" role="dialog" aria-modal="true" aria-label="Tạo công việc">
-      <button className="modal-scrim" onClick={onClose} aria-label="Đóng" />
+    <div className="modal-layer" role="dialog" aria-modal="true" aria-label={t("Tạo công việc")}>
+      <button className="modal-scrim" onClick={onClose} aria-label={t("Đóng")} />
       <form className="create-modal" onSubmit={submit}>
-        <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>Tạo công việc mới</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close" /></button></div>
-        <label>Tiêu đề công việc<input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Hoàn thiện trang đăng nhập" /></label>
-        <label className="task-description-field">Mô tả<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Mục tiêu, yêu cầu và kết quả mong đợi của công việc" /></label>
-        <div className="create-modal__fields create-modal__fields--three"><label>Loại<SelectDropdown value={type} onChange={(value) => setType(value as TaskType)} ariaLabel="Loại công việc" options={[['task', 'Task'], ['story', 'Story'], ['bug', 'Bug'], ['epic', 'Epic']].map(([value, label]) => ({ value, label }))} /></label><label>Ưu tiên<SelectDropdown value={priority} onChange={(value) => setPriority(value as TaskPriority)} ariaLabel="Mức độ ưu tiên" options={[['medium', 'Trung bình'], ['high', 'Cao'], ['urgent', 'Khẩn cấp'], ['low', 'Thấp']].map(([value, label]) => ({ value, label }))} /></label><label>Trạng thái<SelectDropdown value={status} onChange={(value) => setStatus(value as TaskStatus)} ariaLabel="Trạng thái công việc" options={[['backlog', 'Cần làm'], ['in-progress', 'Đang làm'], ['review', 'Đang duyệt'], ['done', 'Hoàn thành']].map(([value, label]) => ({ value, label }))} /></label></div>
+        <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>{t("Tạo công việc mới")}</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close" /></button></div>
+        <label>{t("Tiêu đề công việc")}<input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("Ví dụ: Hoàn thiện trang đăng nhập")} /></label>
+        <label className="task-description-field">{t("Mô tả")}<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t("Mục tiêu, yêu cầu và kết quả mong đợi của công việc")} /></label>
+        <div className="create-modal__fields create-modal__fields--three"><label>{t("Loại")}<SelectDropdown value={type} onChange={(value) => setType(value as TaskType)} ariaLabel={t("Loại công việc")} options={[['task', 'Task'], ['story', 'Story'], ['bug', 'Bug'], ['epic', 'Epic']].map(([value, label]) => ({ value, label }))} /></label><label>{t("Ưu tiên")}<SelectDropdown value={priority} onChange={(value) => setPriority(value as TaskPriority)} ariaLabel={t("Mức độ ưu tiên")} options={[['medium', t("Trung bình")], ['high', t('Cao')], ['urgent', t("Khẩn cấp")], ['low', t("Thấp")]].map(([value, label]) => ({ value, label }))} /></label><label>{t("Trạng thái")}<SelectDropdown value={status} onChange={(value) => setStatus(value as TaskStatus)} ariaLabel={t("Trạng thái công việc")} options={[['backlog', t("Cần làm")], ['in-progress', t("Đang làm")], ['review', t("Đang duyệt")], ['done', t("Hoàn thành")]].map(([value, label]) => ({ value, label }))} /></label></div>
         <fieldset className="assignee-picker" ref={assigneePickerRef}>
-          <legend>Người thực hiện <span>(có thể chọn nhiều người)</span></legend>
+          <legend>{t("Người thực hiện")} <span>{t("(có thể chọn nhiều người)")}</span></legend>
           <div className="assignee-picker__control">
             <button
               className="assignee-picker__trigger"
@@ -92,7 +93,7 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
               aria-controls="assignee-options"
               onClick={() => setAssigneeOpen((open) => !open)}
             >
-              <span>{assigneeIds.length ? `Đã chọn ${assigneeIds.length} người` : 'Chọn người thực hiện'}</span>
+              <span>{assigneeIds.length ? t("Đã chọn {0} người", assigneeIds.length) : t("Chọn người thực hiện")}</span>
               <Icon name="chevron" size={17} />
             </button>
             {assigneeOpen && <div className="assignee-picker__dropdown" id="assignee-options">
@@ -108,8 +109,8 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
                       setAssigneeQuery('')
                     }
                   }}
-                  placeholder="Tìm theo tên hoặc email..."
-                  aria-label="Tìm người thực hiện"
+                  placeholder={t("Tìm theo tên hoặc email...")}
+                  aria-label={t("Tìm người thực hiện")}
                 />
               </label>
               <div className="assignee-picker__options" role="listbox" aria-multiselectable="true">
@@ -128,7 +129,7 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
                     {selected && <Icon name="check" size={18} />}
                   </button>
                 })}
-                {!filteredMembers.length && <p>Không tìm thấy thành viên phù hợp.</p>}
+                {!filteredMembers.length && <p>{t("Không tìm thấy thành viên phù hợp.")}</p>}
               </div>
             </div>}
           </div>
@@ -136,15 +137,15 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
             {selectedMembers.map((member) => <span className="assignee-chip" key={member.id}>
               <Avatar user={member} size={25} />
               <span>{member.name}</span>
-              <button type="button" onClick={() => toggleAssignee(member.id)} aria-label={`Bỏ chọn ${member.name}`}>
+              <button type="button" onClick={() => toggleAssignee(member.id)} aria-label={t("Bỏ chọn {0}", member.name)}>
                 <Icon name="close" size={13} />
               </button>
             </span>)}
           </div>}
         </fieldset>
-        <div className="create-modal__fields"><label>Ngày bắt đầu<input type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Ngày kết thúc<input type="date" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div>
+        <div className="create-modal__fields"><label>{t("Ngày bắt đầu")}<input type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>{t("Ngày kết thúc")}<input type="date" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <div className="create-modal__actions"><button type="button" className="secondary-button" onClick={onClose}>Hủy</button><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Đang tạo...' : 'Tạo công việc'}</button></div>
+        <div className="create-modal__actions"><button type="button" className="secondary-button" onClick={onClose}>{t("Hủy")}</button><button className="primary-button" type="submit" disabled={submitting}>{submitting ? t("Đang tạo...") : t("Tạo công việc")}</button></div>
       </form>
     </div>
   )
