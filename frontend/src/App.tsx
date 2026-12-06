@@ -15,6 +15,7 @@ import { MyTasksPage } from './pages/MyTasksPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { TimesheetPage } from './pages/TimesheetPage'
+import { UserGuidePage } from './pages/UserGuidePage'
 import { LogTimeDrawer } from './components/timesheet/LogTimeDrawer'
 import { InvitationPage } from './pages/InvitationPage'
 import { authApi, type LoginPayload, type RegisterPayload, type SsoProvider } from './services/authApi'
@@ -358,7 +359,8 @@ function App() {
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onCreateProject={() => setCreatingProject(true)} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
         <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
-        {loading && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
+        {loading && activeSection !== 'Hướng dẫn sử dụng' && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
+        {activeSection === 'Hướng dẫn sử dụng' && <UserGuidePage />}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onOpenTask={openTask} />}
         {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} onTasksChanged={refreshProject} />}

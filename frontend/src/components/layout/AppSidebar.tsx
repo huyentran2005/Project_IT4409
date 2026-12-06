@@ -55,11 +55,13 @@ export function AppSidebar({ open, activeSection, activeProjectId, projects, onN
         </nav>
 
         <div className="sidebar__footer">
-          <div className="help-card">
-            <span className="help-card__icon">?</span>
-            <div><strong>{t("Cần trợ giúp?")}</strong><small>{t("Xem hướng dẫn sử dụng")}</small></div>
+          <button className="help-card" type="button"
+            aria-current={activeSection === 'Hướng dẫn sử dụng' ? 'page' : undefined}
+            onClick={() => onNavigate('Hướng dẫn sử dụng')}>
+            <span className="help-card__icon" aria-hidden="true">?</span>
+            <span className="help-card__copy"><strong>{t("Cần trợ giúp?")}</strong><small>{t("Xem hướng dẫn sử dụng")}</small></span>
             <Icon name="chevron" size={15} />
-          </div>
+          </button>
         </div>
       </aside>
       {open && <button className="sidebar-scrim" aria-label={t("Đóng menu")} onClick={onClose} />}

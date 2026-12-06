@@ -1,0 +1,51 @@
+.user-guide { max-width: 1120px; margin-inline: auto; }
+.user-guide h1 { margin: 0 0 22px; font-size: clamp(24px, 3vw, 32px); }
+.user-guide__layout { display: grid; grid-template-columns: minmax(175px, 230px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.user-guide__topics, .user-guide__topic {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.user-guide__topics { display: grid; gap: 4px; padding: 8px; }
+.user-guide__topics button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  font: inherit;
+}
+.user-guide__topics button:hover { background: var(--surface-subtle); color: var(--text); }
+.user-guide__topics button[aria-pressed="true"] { background: var(--primary-soft); color: var(--text); font-weight: 600; }
+.user-guide__topics svg { flex-shrink: 0; }
+.user-guide__topic { padding: clamp(18px, 3vw, 28px); }
+.user-guide__topic h2 { margin: 0 0 16px; font-size: 21px; }
+.user-guide__topic h3 { margin: 25px 0 10px; font-size: 16px; }
+.user-guide__steps { display: grid; gap: 11px; margin: 0; padding-inline-start: 20px; line-height: 1.6; }
+.user-guide__steps li { padding-inline-start: 4px; }
+.user-guide__steps li::marker { color: var(--muted); font-weight: 600; }
+.user-guide__commands { margin: 0; }
+.user-guide__commands > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  line-height: 1.5;
+}
+.user-guide__commands dt { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.user-guide__commands dd { margin: 0; color: var(--muted); }
+.user-guide__commands code { padding: 2px 6px; border-radius: 5px; background: var(--surface-muted); color: var(--text); font-size: 12px; }
+
+@media (max-width: 760px) {
+  .user-guide__layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .user-guide__topics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 450px) {
+  .user-guide__commands > div { grid-template-columns: minmax(0, 1fr); }
+}
