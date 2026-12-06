@@ -725,6 +725,15 @@ def move_task(
                 f"Cột '{status_obj.name}' đã đạt giới hạn công việc tối đa ({status_obj.wip_limit}).",
             )
 
+    old_assignee_ids = sorted(str(link.user_id) for link in task.assignee_links)
+    old_reviewer_id = str(task.reviewer_id) if task.reviewer_id else None
+    old_priority = task.priority
+    old_description = task.description
+    old_start_date = task.start_date.isoformat()
+    old_end_date = task.end_date.isoformat()
+    old_overdue_reason = task.overdue_reason
+    old_acceptance_result = task.acceptance_result
+
     if payload.reviewerId is not None:
         reviewer_user = _resolve_project_member_users(
             db, task.project_id, [payload.reviewerId]
@@ -822,7 +831,40 @@ def move_task(
     )
     db.add(log_entry)
 
-    commit_events(db, project_event(task))
+    notify_changes: dict = {}
+    new_assignee_ids = sorted(str(link.user_id) for link in task.assignee_links)
+    new_reviewer_id = str(task.reviewer_id) if task.reviewer_id else None
+    if old_status_code != status_obj.code:
+        notify_changes["status"] = {"old": old_status_code, "new": status_obj.code}
+    if old_assignee_ids != new_assignee_ids:
+        notify_changes["assigneeIds"] = {"old": old_assignee_ids, "new": new_assignee_ids}
+    if old_reviewer_id != new_reviewer_id:
+        notify_changes["reviewerId"] = {"old": old_reviewer_id, "new": new_reviewer_id}
+    if old_priority != task.priority:
+        notify_changes["priority"] = {"old": old_priority, "new": task.priority}
+    if old_description != task.description:
+        notify_changes["description"] = {"old": old_description, "new": task.description}
+    if old_start_date != task.start_date.isoformat():
+        notify_changes["startDate"] = {"old": old_start_date, "new": task.start_date.isoformat()}
+    if old_end_date != task.end_date.isoformat():
+        notify_changes["endDate"] = {"old": old_end_date, "new": task.end_date.isoformat()}
+    if old_overdue_reason != task.overdue_reason:
+        notify_changes["overdueReason"] = {"old": old_overdue_reason, "new": task.overdue_reason}
+    if old_acceptance_result != task.acceptance_result:
+        notify_changes["acceptanceResult"] = {"old": old_acceptance_result, "new": task.acceptance_result}
+
+    inboxes = (
+        notify_task(
+            db,
+            task,
+            current_user,
+            "task_status_changed" if old_status_code != status_obj.code else "task_updated",
+            notify_changes,
+        )
+        if notify_changes
+        else []
+    )
+    commit_events(db, project_event(task), *inboxes)
     db.refresh(task)
 
     return task_to_response(
@@ -870,6 +912,7 @@ def set_task_reviewer(
         )
 
     project = check_task_manage_permission(db, task.project_id, current_user.id)
+    old_reviewer_id = str(task.reviewer_id) if task.reviewer_id else None
     reviewer_user = _resolve_project_member_users(
         db, task.project_id, [payload.reviewerId]
     )[0]
@@ -893,7 +936,18 @@ def set_task_reviewer(
         )
     )
 
-    commit_events(db, project_event(task))
+    inboxes = (
+        notify_task(
+            db,
+            task,
+            current_user,
+            "task_updated",
+            {"reviewerId": {"old": old_reviewer_id, "new": str(reviewer_user.id)}},
+        )
+        if old_reviewer_id != str(reviewer_user.id)
+        else []
+    )
+    commit_events(db, project_event(task), *inboxes)
     db.refresh(task)
     return task_to_response(task, project_key=project.key)
 
@@ -940,6 +994,16 @@ def update_task_properties(
         db, task.project_id, payload.assigneeIds
     )
 
+    before_props = {
+        "description": task.description,
+        "priority": task.priority,
+        "startDate": task.start_date.isoformat(),
+        "endDate": task.end_date.isoformat(),
+        "assigneeIds": sorted(str(link.user_id) for link in task.assignee_links),
+        "overdueReason": task.overdue_reason,
+        "acceptanceResult": task.acceptance_result,
+    }
+
     task.description = payload.description
     task.priority = payload.priority
     task.start_date = payload.startDate
@@ -957,6 +1021,21 @@ def update_task_properties(
         )
         link.user = assignee
         task.assignee_links.append(link)
+
+    after_props = {
+        "description": task.description,
+        "priority": task.priority,
+        "startDate": task.start_date.isoformat(),
+        "endDate": task.end_date.isoformat(),
+        "assigneeIds": sorted(str(u.id) for u in assignee_users),
+        "overdueReason": task.overdue_reason,
+        "acceptanceResult": task.acceptance_result,
+    }
+    prop_changes = {
+        k: {"old": before_props[k], "new": v}
+        for k, v in after_props.items()
+        if before_props[k] != v
+    }
 
     task_key = f"{project.key.upper()}-{task.number}"
     db.add(
@@ -980,6 +1059,11 @@ def update_task_properties(
         )
     )
 
-    commit_events(db, project_event(task))
+    inboxes = (
+        notify_task(db, task, current_user, "task_updated", prop_changes)
+        if prop_changes
+        else []
+    )
+    commit_events(db, project_event(task), *inboxes)
     db.refresh(task)
     return task_to_response(task, project_key=project.key)

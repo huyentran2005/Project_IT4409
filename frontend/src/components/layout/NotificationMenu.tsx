@@ -33,11 +33,15 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
     mounted.current = true
     void load()
     const refresh = () => { if (!document.hidden) void load() }
+    const timer = window.setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
       mounted.current = false
       requestId.current += 1
+      window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
     }
   }, [load, version])
 
@@ -64,7 +68,7 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
     setNotice('')
     try {
       if (notification) {
-        await notificationApi.read(notification.id)
+        if (!notification.readAt) await notificationApi.read(notification.id)
         if (notification.taskDeleted) setNotice('Công việc này đã bị xóa. Thông báo đã được đánh dấu đã đọc.')
         else if (notification.taskId && notification.projectId) {
           await onOpenTask(notification)
@@ -81,10 +85,33 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
         try {
           const data = await notificationApi.list(page * 20)
           if (mounted.current && id === requestId.current) setResult({ page, data })
-        } catch { /* Giữ lỗi thao tác; lần làm mới tiếp theo sẽ thử lại. */ }
+        } catch { /* Giữ lỗi thao tác; lần tải tiếp theo sẽ thử lại. */ }
       }
     }
   }
+
+  const clearAll = async () => {
+    if (acting.current) return
+    acting.current = true
+    requestId.current += 1
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await notificationApi.clearAll()
+      if (mounted.current) {
+        setPage(0)
+        setResult({ page: 0, data: { items: [], unreadCount: 0, hasMore: false } })
+      }
+    } catch (reason) {
+      if (mounted.current) setError(reason instanceof Error ? reason.message : 'Không thể xóa thông báo.')
+    } finally {
+      acting.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  const hasAnyNotifications = Boolean(current?.items.length || page > 0 || unread > 0)
 
   return <div className="notification-menu" ref={menu}>
     <button className="icon-button notification-button" aria-label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'} aria-expanded={open} aria-controls="notification-panel" onClick={() => {
@@ -93,14 +120,14 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
     }}><Icon name="bell" />{unread > 0 && <span className="notification-count">{unread > 99 ? '99+' : unread}</span>}</button>
     {open && <section className="notification-popover notification-panel" id="notification-panel" aria-label="Thông báo">
       <header><strong>Thông báo {unread > 0 && `(${unread} chưa đọc)`}</strong><button aria-label="Đóng thông báo" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button></header>
-      <div className="notification-tools"><button disabled={busy} onClick={() => void load()}>Làm mới</button><button disabled={busy || unread === 0} onClick={() => void act()}>Đọc tất cả</button></div>
+      <div className="notification-tools"><button className="notification-clear" disabled={busy || !hasAnyNotifications} onClick={() => void clearAll()}>Xóa hết thông báo</button><button disabled={busy || unread === 0} onClick={() => void act()}>Đọc tất cả</button></div>
       {error && <div className="notification-feedback" role="alert">{error}</div>}
       {notice && <div className="notification-feedback" role="status">{notice}</div>}
       {!current && !error && <div className="view-empty" role="status">Đang tải thông báo...</div>}
       {current && <>
         <div className="notification-items" aria-busy={busy}>
           {current.items.map((item) => <button key={item.id} className={`notification-item${item.readAt ? '' : ' unread'}`} disabled={busy} onClick={() => void act(item)}>
-            <i aria-hidden="true" /><span><strong>{item.title}</strong><span className="notification-task">{item.taskTitle}</span><small>{item.projectName} · {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}{!item.readAt && ' · Chưa đọc'}</small></span>
+            <i aria-hidden="true" /><span><strong>{item.title}</strong><span className="notification-task">{item.taskKey ? `${item.taskKey} · ${item.taskTitle ?? ''}` : item.taskTitle}</span><small>{item.projectName} · {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}{!item.readAt && ' · Chưa đọc'}{item.taskId && item.projectId && !item.taskDeleted && <em className="notification-refer"> · Mở task →</em>}</small></span>
           </button>)}
           {!current.items.length && !error && <div className="view-empty">{page ? 'Không còn thông báo ở trang này.' : 'Chưa có thông báo.'}</div>}
         </div>

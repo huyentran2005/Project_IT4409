@@ -18,7 +18,10 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 def notification_response(entry: Notification):
     payload = entry.payload or {}
     return NotificationResponse(
-        id=str(entry.id), projectId=str(entry.project_id) if entry.project_id else None,
+        id=str(entry.id),
+        userId=str(entry.user_id),
+        actorId=str(entry.actor_id) if entry.actor_id else None,
+        projectId=str(entry.project_id) if entry.project_id else None,
         taskId=payload.get("taskId"), taskKey=payload.get("taskKey"), taskTitle=payload.get("taskTitle"),
         projectName=payload.get("projectName"), taskDeleted=bool(payload.get("taskDeleted", False)),
         type=entry.type, title=entry.title,
@@ -35,6 +38,13 @@ def get_notifications(limit: int = Query(20, ge=1, le=100), offset: int = Query(
     entries = query.order_by(Notification.created_at.desc(), Notification.id.desc()).offset(offset).limit(limit + 1).all()
     return NotificationPage(items=[notification_response(item) for item in entries[:limit]],
                              unreadCount=unread, hasMore=len(entries) > limit)
+
+
+@router.delete("", status_code=204)
+def delete_all_notifications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    db.query(Notification).filter(Notification.user_id == user.id).delete(synchronize_session=False)
+    commit_events(db, inbox_event(user.id))
+    return Response(status_code=204)
 
 
 @router.patch("/read-all", status_code=204)

@@ -2,6 +2,8 @@ import { apiRequest } from './apiClient'
 
 export interface AppNotification {
   id: string
+  userId?: string
+  actorId?: string | null
   projectId: string | null
   taskId: string | null
   taskKey: string | null
@@ -29,5 +31,8 @@ export const notificationApi = {
   },
   readAll() {
     return apiRequest<void>('/api/notifications/read-all', { method: 'PATCH' })
+  },
+  clearAll() {
+    return apiRequest<void>('/api/notifications', { method: 'DELETE' })
   },
 }

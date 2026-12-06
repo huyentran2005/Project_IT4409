@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 
 import './styles/index.css'
 import { AppSidebar } from './components/layout/AppSidebar'
@@ -23,11 +23,14 @@ import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus
 
 function App() {
   const [authenticated, setAuthenticated] = useState(() => localStorage.getItem('taskflow-authenticated') === 'true')
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, resetBoard, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion } = useBoard('p-01', authenticated)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [openedTaskFallback, setOpenedTaskFallback] = useState<Task | null>(null)
+  const [boardViewReset, setBoardViewReset] = useState(0)
   const selectedTask = selectedTaskId
     ? board.columns.flatMap((column) => column.tasks).find((task) => task.id === selectedTaskId)
       ?? allTasks.find((task) => task.id === selectedTaskId && task.projectId !== board.project.id)
+      ?? (openedTaskFallback?.id === selectedTaskId ? openedTaskFallback : undefined)
     : undefined
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
   const [pendingTaskMove, setPendingTaskMove] = useState<{ taskId: string; status: TaskStatus } | null>(null)
@@ -82,6 +85,15 @@ function App() {
     const token = params.get('token')
     const refreshToken = params.get('refresh_token')
     const error = params.get('error')
+    const linkedProjectId = params.get('projectId')
+    const linkedTaskId = params.get('taskId')
+
+    if (linkedProjectId && linkedTaskId) {
+      localStorage.setItem('taskflow-pending-task', JSON.stringify({ projectId: linkedProjectId, taskId: linkedTaskId }))
+      if (!token && !error) {
+        window.history.replaceState({}, '', '/')
+      }
+    }
 
     if (error) {
       alert(`Đăng nhập thất bại: ${decodeURIComponent(error)}`)
@@ -143,6 +155,10 @@ function App() {
       localStorage.removeItem('taskflow-token')
       localStorage.removeItem('taskflow-refresh-token')
       localStorage.removeItem('taskflow-current-user')
+      resetBoard()
+      setSelectedTaskId(null)
+      setOpenedTaskFallback(null)
+      setPendingTaskMove(null)
       setAuthenticated(false)
     }
   }
@@ -209,18 +225,52 @@ function App() {
     if (saved && canFinishMove) setPendingTaskMove(null)
     return saved
   }
-  const openNotification = async (notification: AppNotification) => {
+  const openNotification = useCallback(async (notification: Pick<AppNotification, 'taskId' | 'projectId'>) => {
     if (!notification.taskId || !notification.projectId) return
-    await taskApi.getTask(notification.taskId)
+    const fetchedTask = await taskApi.getTask(notification.taskId)
     const nextBoard = await loadProject(notification.projectId)
-    const task = nextBoard.columns.flatMap((column) => column.tasks).find((item) => item.id === notification.taskId)
+    const task = nextBoard.columns.flatMap((column) => column.tasks).find((item) => item.id === notification.taskId) ?? fetchedTask
     if (!task) throw new Error('Công việc không còn tồn tại hoặc bạn không có quyền truy cập.')
+    setOpenedTaskFallback(task)
     setQuery('')
     setFilter('all')
     setActiveSection('Dự án')
+    setBoardViewReset((value) => value + 1)
     setPendingTaskMove(null)
     setSelectedTaskId(task.id)
-  }
+  }, [loadProject, setFilter, setQuery])
+
+  useEffect(() => {
+    if (!authenticated || loading) return
+    const rawPendingTask = localStorage.getItem('taskflow-pending-task')
+    if (!rawPendingTask) return
+    localStorage.removeItem('taskflow-pending-task')
+    let parsed: { projectId?: string; taskId?: string }
+    try {
+      parsed = JSON.parse(rawPendingTask) as { projectId?: string; taskId?: string }
+    } catch {
+      return
+    }
+    if (!parsed?.projectId || !parsed.taskId) return
+    const targetProjectId = parsed.projectId
+    const targetTaskId = parsed.taskId
+    let active = true
+    Promise.all([taskApi.getTask(targetTaskId), loadProject(targetProjectId)])
+      .then(([fetchedTask, nextBoard]) => {
+        if (!active) return
+        const task = nextBoard.columns.flatMap((column) => column.tasks).find((item) => item.id === targetTaskId) ?? fetchedTask
+        if (!task) return
+        setOpenedTaskFallback(task)
+        setQuery('')
+        setFilter('all')
+        setActiveSection('Dự án')
+        setBoardViewReset((value) => value + 1)
+        setPendingTaskMove(null)
+        setSelectedTaskId(task.id)
+      })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [authenticated, loading, loadProject, setFilter, setQuery])
   const openTask = (task: Task) => {
     if (task.projectId && task.projectId !== board.project.id) {
       selectProject(task.projectId)
@@ -292,7 +342,7 @@ function App() {
         {loading && <div className="loading-state">Đang tải dữ liệu...</div>}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} onOpenTask={openTask} />}
-        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} />}
+        {!loading && activeSection === 'Dự án' && <BoardPage key={boardViewReset} board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} />}
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>
