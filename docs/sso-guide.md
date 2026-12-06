@@ -55,8 +55,10 @@ sequenceDiagram
 
     BE->>DB: Lưu phiên làm việc vào bảng auth_sessions
     BE->>BE: Ký JWT Access Token (HS256)
-    BE-->>FE: 302 Redirect về: /auth/callback?token={jwt}&refresh_token={refresh}
-    FE->>FE: Lưu token vào localStorage, gọi GET /api/auth/me lấy Profile
+    BE-->>FE: Set-Cookie HttpOnly refresh; 302 Redirect về /auth/callback
+    FE->>BE: POST /api/auth/refresh (cookie + Origin)
+    BE-->>FE: Access token và Profile; rotate refresh cookie
+    FE->>FE: Giữ access token trong bộ nhớ
     FE-->>User: Đăng nhập thành công! Hiển thị Dashboard với tên & avatar thật
 ```
 
@@ -142,7 +144,7 @@ erDiagram
 |---|---|
 | [`pages/AuthPage.tsx`] | Màn hình đăng nhập/đăng ký chứa nút bấm Google và GitHub. |
 | [`services/authApi.ts`] | Định nghĩa `getSsoUrl(provider)`, `getMe(token)`, `logout()`. |
-| [`App.tsx`] | `useEffect` lắng nghe tham số `?token=...&refresh_token=...` từ URL callback, lưu vào `localStorage`, gọi `/api/auth/me` để lấy thông tin người dùng và chuyển vào Dashboard. |
+| [`App.tsx`] | Khôi phục phiên qua POST `/api/auth/refresh` dùng cookie HttpOnly; giữ access token trong bộ nhớ và chuyển vào Dashboard sau khi thành công. |
 
 ---
 
@@ -185,9 +187,9 @@ Kiểm tra trạng thái container bằng `docker compose ps`. Cả 4 container 
 | Phương thức | Đường dẫn API | Mục đích | Input | Output |
 |---|---|---|---|---|
 | `GET` | `/api/auth/sso/google` | Khởi tạo đăng nhập Google | Không có | 302 Redirect sang Google Login |
-| `GET` | `/api/auth/sso/google/callback` | Callback từ Google | `code`, `state` (query params) | 302 Redirect về Frontend kèm JWT token |
+| `GET` | `/api/auth/sso/google/callback` | Callback từ Google | `code`, `state` (query params) | 302 Redirect về Frontend; refresh cookie HttpOnly |
 | `GET` | `/api/auth/sso/github` | Khởi tạo đăng nhập GitHub | Không có | 302 Redirect sang GitHub Authorize |
-| `GET` | `/api/auth/sso/github/callback` | Callback từ GitHub | `code`, `state` (query params) | 302 Redirect về Frontend kèm JWT token |
+| `GET` | `/api/auth/sso/github/callback` | Callback từ GitHub | `code`, `state` (query params) | 302 Redirect về Frontend; refresh cookie HttpOnly |
 | `GET` | `/api/auth/me` | Lấy profile người dùng hiện tại | Header `Authorization: Bearer <token>` | 200 OK: JSON `UserSummary` |
 | `POST` | `/api/auth/logout` | Đăng xuất người dùng | Header Bearer (tùy chọn) | 200 OK: `{"status": "ok"}` |
 | `GET` | `/health` | Kiểm tra trạng thái Backend | Không có | 200 OK: `{"status": "ok"}` |
@@ -198,7 +200,7 @@ Kiểm tra trạng thái container bằng `docker compose ps`. Cả 4 container 
 
 1. **Phòng chống tấn công CSRF (State Token):**
    * Backend tạo chuỗi ngẫu nhiên `state` an toàn mật mã học (`secrets.token_urlsafe(32)`) và gán vào Cookie `oauth_state` (`HttpOnly`, `SameSite=Lax`, sống 10 phút).
-   * Khi nhà cung cấp gọi callback về, Backend so sánh `state` trên URL và `state` trong Cookie. Nếu không khớp sẽ hủy luồng ngay lập tức.
+   * Khi nhà cung cấp gọi callback về, Backend so sánh `state` trên URL và `state` trong Cookie. Nếu thiếu state/cookie hoặc không khớp sẽ hủy luồng ngay lập tức.
 2. **Người dùng bấm Hủy (Cancel/Denied):**
    * Nếu người dùng từ chối ủy quyền, Google gửi về `error=access_denied`, GitHub gửi về `error=access_denied`. Backend bắt lỗi và điều hướng an toàn về `${FRONTEND_URL}?error=access_denied` thay vì sập 500.
 3. **Bóc tách Email ẩn trên GitHub (Private Email):**
@@ -206,5 +208,5 @@ Kiểm tra trạng thái container bằng `docker compose ps`. Cả 4 container 
 4. **Fallback Tên người dùng:**
    * GitHub không bắt buộc người dùng đặt tên thật (`name`), nhiều tài khoản chỉ có username (`login`). Backend tự động fallback: `name = user.get("name") or user.get("login")` để giao diện luôn hiển thị đẹp mắt.
 5. **Thu hồi phiên đăng nhập (Revocation):**
-   * Khi gọi `/api/auth/logout`, hệ thống xóa sạch token ở Frontend `localStorage` và ghi nhận trạng thái thu hồi trong cơ sở dữ liệu.
+   * Khi gọi `/api/auth/logout`, hệ thống thu hồi refresh session, xóa cookie HttpOnly và access token trong bộ nhớ frontend.
 

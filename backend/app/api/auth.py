@@ -4,6 +4,10 @@ from fastapi import APIRouter, Depends, Request, Response, HTTPException, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from app.core.config import settings
+from app.core.auth_cookies import (
+    REFRESH_COOKIE, clear_refresh_cookie, cookie_secure,
+    require_frontend_origin, set_refresh_cookie,
+)
 from app.db.session import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
@@ -22,8 +26,6 @@ from app.services.github_oauth import (
 from app.schemas.auth import (
     AuthResponse,
     LoginRequest,
-    LogoutRequest,
-    RefreshRequest,
     RegisterRequest,
 )
 from app.services.auth_service import (
@@ -61,6 +63,7 @@ def sso_google_redirect(response: Response):
         max_age=600,
         httponly=True,
         samesite="lax",
+        secure=cookie_secure(),
     )
     return res
 
@@ -85,8 +88,8 @@ async def sso_google_callback(
 
     Output (Đầu ra):
         - 302 Found (Redirect):
-            + Thành công: Điều hướng về Frontend kèm token xác thực:
-              `${FRONTEND_URL}/auth/callback?token={access_token}&refresh_token={refresh_token}`
+            + Thành công: Lưu refresh token vào cookie HttpOnly và điều hướng
+              về `${FRONTEND_URL}/auth/callback` (không có token trong URL).
             + Thất bại: Điều hướng về Frontend kèm thông tin lỗi:
               `${FRONTEND_URL}?error={error_message}`
         - Xóa Cookie: `oauth_state` sau khi hoàn tất xác thực.
@@ -100,9 +103,9 @@ async def sso_google_callback(
         error_url = f"{settings.FRONTEND_URL}?error=missing_code"
         return RedirectResponse(url=error_url, status_code=status.HTTP_302_FOUND)
 
-    # 2. Kiểm tra mã state chống tấn công CSRF (nếu có cookie lưu)
+    # 2. Bắt buộc có state và cookie trùng khớp để chống CSRF
     saved_state = request.cookies.get("oauth_state")
-    if saved_state and state and saved_state != state:
+    if not saved_state or not state or not secrets.compare_digest(saved_state.encode(), state.encode()):
         error_url = f"{settings.FRONTEND_URL}?error=invalid_state"
         return RedirectResponse(url=error_url, status_code=status.HTTP_302_FOUND)
 
@@ -128,18 +131,18 @@ async def sso_google_callback(
             user_agent=user_agent,
         )
 
-        # 6. Điều hướng về Frontend kèm Access Token
-        redirect_url = (
-            f"{settings.FRONTEND_URL}/auth/callback"
-            f"?token={urllib.parse.quote(access_token)}"
-            f"&refresh_token={urllib.parse.quote(refresh_token)}"
+        # The browser receives only an HttpOnly refresh cookie; no credentials in URLs.
+        res = RedirectResponse(
+            url=f"{settings.FRONTEND_URL}/auth/callback",
+            status_code=status.HTTP_302_FOUND,
         )
-        res = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
-        res.delete_cookie(key="oauth_state")
+        set_refresh_cookie(res, refresh_token)
+        res.delete_cookie(key="oauth_state", secure=cookie_secure(), httponly=True, samesite="lax")
         return res
 
-    except Exception as exc:
-        error_msg = urllib.parse.quote(str(exc))
+    except Exception:
+        # Provider/internal exceptions can contain credentials or private details.
+        error_msg = "sso_failed"
         error_url = f"{settings.FRONTEND_URL}?error={error_msg}"
         return RedirectResponse(url=error_url, status_code=status.HTTP_302_FOUND)
 
@@ -166,6 +169,7 @@ def sso_github_redirect(response: Response):
         max_age=600,
         httponly=True,
         samesite="lax",
+        secure=cookie_secure(),
     )
     return res
 
@@ -191,8 +195,8 @@ async def sso_github_callback(
 
     Output (Đầu ra):
         - 302 Found (Redirect):
-            + Thành công: Điều hướng về Frontend kèm token xác thực:
-              `${FRONTEND_URL}/auth/callback?token={access_token}&refresh_token={refresh_token}`
+            + Thành công: Lưu refresh token vào cookie HttpOnly và điều hướng
+              về `${FRONTEND_URL}/auth/callback` (không có token trong URL).
             + Thất bại: Điều hướng về Frontend kèm thông tin lỗi:
               `${FRONTEND_URL}?error={error_message}`
         - Xóa Cookie: `oauth_state` sau khi hoàn tất xác thực.
@@ -209,7 +213,7 @@ async def sso_github_callback(
 
     # 2. Kiểm tra mã state chống tấn công CSRF
     saved_state = request.cookies.get("oauth_state")
-    if saved_state and state and saved_state != state:
+    if not saved_state or not state or not secrets.compare_digest(saved_state.encode(), state.encode()):
         error_url = f"{settings.FRONTEND_URL}?error=invalid_state"
         return RedirectResponse(url=error_url, status_code=status.HTTP_302_FOUND)
 
@@ -236,18 +240,18 @@ async def sso_github_callback(
             user_agent=user_agent,
         )
 
-        # 6. Điều hướng về Frontend kèm Access Token
-        redirect_url = (
-            f"{settings.FRONTEND_URL}/auth/callback"
-            f"?token={urllib.parse.quote(access_token)}"
-            f"&refresh_token={urllib.parse.quote(refresh_token)}"
+        # The browser receives only an HttpOnly refresh cookie; no credentials in URLs.
+        res = RedirectResponse(
+            url=f"{settings.FRONTEND_URL}/auth/callback",
+            status_code=status.HTTP_302_FOUND,
         )
-        res = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
-        res.delete_cookie(key="oauth_state")
+        set_refresh_cookie(res, refresh_token)
+        res.delete_cookie(key="oauth_state", secure=cookie_secure(), httponly=True, samesite="lax")
         return res
 
-    except Exception as exc:
-        error_msg = urllib.parse.quote(str(exc))
+    except Exception:
+        # Provider/internal exceptions can contain credentials or private details.
+        error_msg = "sso_failed"
         error_url = f"{settings.FRONTEND_URL}?error={error_msg}"
         return RedirectResponse(url=error_url, status_code=status.HTTP_302_FOUND)
 
@@ -326,13 +330,14 @@ def _client_meta(request: Request) -> tuple[str | None, str | None]:
     return (request.client.host if request.client else None, request.headers.get("user-agent"))
 
 
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_frontend_origin)])
+def register(body: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     """
     Đăng ký tài khoản bằng email + mật khẩu.
 
     Input: JSON {name, email, phone (đúng 10 chữ số), password (>= 8 ký tự)}.
-    Output: 201 {accessToken, refreshToken, user}; 409 nếu email đã tồn tại; 422 nếu dữ liệu sai.
+    Output: 201 {accessToken, user} + HttpOnly refresh cookie; 409 nếu email đã tồn tại; 422 nếu dữ liệu sai.
     """
     ip, ua = _client_meta(request)
     try:
@@ -342,16 +347,17 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         )
     except AuthError as err:
         _raise(err)
-    return AuthResponse(accessToken=access, refreshToken=refresh, user=user_to_summary(user))
+    set_refresh_cookie(response, refresh)
+    return AuthResponse(accessToken=access, user=user_to_summary(user))
 
 
-@router.post("/login", response_model=AuthResponse)
-def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
+@router.post("/login", response_model=AuthResponse, dependencies=[Depends(require_frontend_origin)])
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     """
     Đăng nhập bằng email + mật khẩu.
 
     Input: JSON {email, password}.
-    Output: 200 {accessToken, refreshToken, user}; 401 sai thông tin; 403 tài khoản bị khóa.
+    Output: 200 {accessToken, user} + HttpOnly refresh cookie; 401 sai thông tin; 403 tài khoản bị khóa.
     """
     ip, ua = _client_meta(request)
     try:
@@ -360,28 +366,30 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
         )
     except AuthError as err:
         _raise(err)
-    return AuthResponse(accessToken=access, refreshToken=refresh, user=user_to_summary(user))
+    set_refresh_cookie(response, refresh)
+    return AuthResponse(accessToken=access, user=user_to_summary(user))
 
 
-@router.post("/refresh", response_model=AuthResponse)
-def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db)):
+@router.post("/refresh", response_model=AuthResponse, dependencies=[Depends(require_frontend_origin)])
+def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
     """Đổi refresh token lấy cặp token mới (rotation). 401 nếu token sai/hết hạn/đã thu hồi."""
+    token = request.cookies.get(REFRESH_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing refresh cookie")
     ip, ua = _client_meta(request)
     try:
         access, new_refresh, user = refresh_session(
-            db, refresh_token=body.refreshToken, client_ip=ip, user_agent=ua
+            db, refresh_token=token, client_ip=ip, user_agent=ua
         )
     except AuthError as err:
         _raise(err)
-    return AuthResponse(accessToken=access, refreshToken=new_refresh, user=user_to_summary(user))
+    set_refresh_cookie(response, new_refresh)
+    return AuthResponse(accessToken=access, user=user_to_summary(user))
 
 
-@router.post("/logout")
-def logout(body: LogoutRequest | None = None, db: Session = Depends(get_db)):
-    """
-    Đăng xuất: thu hồi refresh token (nếu gửi kèm) trong auth_sessions.
-
-    Input: JSON tùy chọn {refreshToken}. Output: 200 {"status": "ok"}.
-    """
-    revoke_session(db, body.refreshToken if body else None)
+@router.post("/logout", dependencies=[Depends(require_frontend_origin)])
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Revoke the browser refresh session and expire its HttpOnly cookie."""
+    revoke_session(db, request.cookies.get(REFRESH_COOKIE))
+    clear_refresh_cookie(response)
     return {"status": "ok"}

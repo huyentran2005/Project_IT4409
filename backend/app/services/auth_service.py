@@ -305,16 +305,14 @@ def refresh_session(
     session = (
         db.query(AuthSession)
         .filter(AuthSession.refresh_token_hash == hash_token(refresh_token))
+        .with_for_update()
         .first()
     )
     if not session:
         raise AuthError("invalid_token", "Phiên đăng nhập không hợp lệ.")
     if session.revoked_at is not None:
-        # Token đã dùng rồi bị dùng lại -> nghi bị đánh cắp: thu hồi mọi phiên của user
-        db.query(AuthSession).filter(
-            AuthSession.user_id == session.user_id, AuthSession.revoked_at.is_(None)
-        ).update({AuthSession.revoked_at: now})
-        db.commit()
+        # A duplicate request can be a concurrent browser refresh. Reject the
+        # spent credential without revoking unrelated, valid sessions.
         raise AuthError("invalid_token", "Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.")
     if session.expires_at <= now:
         raise AuthError("expired", "Phiên đăng nhập đã hết hạn.")

@@ -1,4 +1,5 @@
 import { t } from '../utils/i18n'
+import { getAccessToken } from '../services/tokenStore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { projectApi } from '../services/projectApi'
 import { ApiError } from '../services/apiClient'
@@ -52,7 +53,7 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!authenticated || !localStorage.getItem('taskflow-token')) return
+    if (!authenticated || !getAccessToken()) return
     let active = true
     setLoading(true)
 

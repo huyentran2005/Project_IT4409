@@ -3,7 +3,6 @@ import { apiRequest } from './apiClient'
 export interface ChangePasswordPayload {
   currentPassword?: string
   newPassword: string
-  refreshToken?: string
 }
 
 export const accountApi = {
