@@ -1,5 +1,7 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import event
 
@@ -7,6 +9,7 @@ from app.models.notification import Notification, NotificationSettings
 from app.models.project_member import ProjectMember
 from app.models.project_role import ProjectRolePermission
 from app.models.task import ActivityLog, Task
+from app.services.notification_service import process_upcoming_deadline_notifications
 from test_tasks import TaskApiFixture, _auth_headers
 
 
@@ -36,6 +39,8 @@ class NotificationTests(TaskApiFixture):
         self.assertEqual(box['unreadCount'], 1)
         self.assertEqual(box['items'][0]['type'], 'task_assigned')
         self.assertEqual(box['items'][0]['taskId'], self.task_id)
+        self.assertEqual(box['items'][0]['userId'], str(self.seeded['member'].id))
+        self.assertEqual(box['items'][0]['actorId'], str(self.seeded['owner'].id))
         self.assertEqual(self.inbox(self.owner_headers)['items'], [])
         self.assertEqual(self.inbox(self.viewer_headers)['items'], [])
         self.assertEqual(self.client.get(self.url, headers=self.member_headers).status_code, 200)
@@ -158,3 +163,72 @@ class NotificationTests(TaskApiFixture):
             self.assertEqual(self.inbox()['unreadCount'], 1)
         finally:
             event.remove(Notification, 'before_insert', fail)
+
+    def test_delete_all_notifications_is_scoped_to_current_account(self):
+        self.assertEqual(self.client.delete('/api/notifications').status_code, 401)
+        self.db.add(Notification(
+            user_id=self.seeded['owner'].id,
+            project_id=self.project_id,
+            type='task_updated',
+            title='owner item',
+            payload={'taskId': self.task_id},
+        ))
+        self.db.commit()
+        self.assertEqual(self.inbox()['unreadCount'], 1)
+        self.assertEqual(self.inbox(self.owner_headers)['unreadCount'], 1)
+
+        res = self.client.delete('/api/notifications', headers=self.member_headers)
+        self.assertEqual(res.status_code, 204)
+        self.assertEqual(self.inbox()['items'], [])
+        self.assertEqual(self.inbox()['unreadCount'], 0)
+        self.assertEqual(self.inbox(self.owner_headers)['unreadCount'], 1)
+
+    def test_deadline_reminder_one_hour_before_notifies_and_emails_unfinished_assignees(self):
+        zone = ZoneInfo('Asia/Ho_Chi_Minh')
+        due_day = date(2026, 12, 10)
+        task = self.db.get(Task, uuid.UUID(self.task_id))
+        task.start_date = due_day - timedelta(days=2)
+        task.end_date = due_day
+        self.db.commit()
+
+        # Xóa thông báo giao việc ban đầu để kiểm tra riêng thông báo nhắc hạn
+        self.client.delete('/api/notifications', headers=self.member_headers)
+
+        with (
+            patch('app.services.notification_service.smtp_is_configured', return_value=True),
+            patch('app.services.notification_service.send_task_deadline_email') as mock_email,
+        ):
+            # Trước mốc 1 tiếng (22:58) -> chưa gửi
+            before_window = datetime(2026, 12, 10, 22, 58, 0, tzinfo=zone)
+            self.assertEqual(process_upcoming_deadline_notifications(self.db, now=before_window), 0)
+            self.assertEqual(self.inbox()['items'], [])
+            mock_email.assert_not_called()
+
+            # Đúng mốc trước 1 tiếng (22:59) -> gửi thông báo + email cho thành viên chưa Done
+            in_window = datetime(2026, 12, 10, 22, 59, 0, tzinfo=zone)
+            self.assertEqual(process_upcoming_deadline_notifications(self.db, now=in_window), 1)
+            items = self.inbox()['items']
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]['type'], 'task_deadline_soon')
+            self.assertEqual(items[0]['taskId'], self.task_id)
+            self.assertEqual(items[0]['userId'], str(self.seeded['member'].id))
+            mock_email.assert_called_once()
+            self.assertEqual(mock_email.call_args.kwargs['recipient'], self.seeded['member'].email)
+            self.assertIn(f"projectId={self.project_id}&taskId={self.task_id}", mock_email.call_args.kwargs['task_url'])
+
+            # Kể cả khi người dùng bấm "Xóa hết thông báo" ở 23:05, lần quét 23:10 không gửi trùng lại
+            self.client.delete('/api/notifications', headers=self.member_headers)
+            later_in_window = datetime(2026, 12, 10, 23, 10, 0, tzinfo=zone)
+            self.assertEqual(process_upcoming_deadline_notifications(self.db, now=later_in_window), 0)
+            self.assertEqual(self.inbox()['items'], [])
+            self.assertEqual(mock_email.call_count, 1)
+
+            # Nếu dời hạn sang ngày mới thì ngày mới vẫn nhắc lại bình thường; nhưng nếu đã Done thì bỏ qua
+            new_due = date(2026, 12, 12)
+            self.client.patch(self.url + '/properties', headers=self.owner_headers, json={'endDate': new_due.isoformat()})
+            self.client.patch(self.url + '/move', headers=self.member_headers, json={'status': 'done'})
+            self.client.delete('/api/notifications', headers=self.member_headers)
+            done_window = datetime(2026, 12, 12, 23, 0, 0, tzinfo=zone)
+            self.assertEqual(process_upcoming_deadline_notifications(self.db, now=done_window), 0)
+            self.assertEqual(self.inbox()['items'], [])
+            self.assertEqual(mock_email.call_count, 1)

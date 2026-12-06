@@ -24,6 +24,33 @@ def smtp_is_configured() -> bool:
     return bool(settings.SMTP_HOST and settings.SMTP_FROM_EMAIL)
 
 
+def _deliver_email(message: EmailMessage, error_message: str) -> None:
+    try:
+        if settings.SMTP_USE_SSL:
+            smtp: smtplib.SMTP = smtplib.SMTP_SSL(
+                settings.SMTP_HOST,
+                settings.SMTP_PORT,
+                timeout=settings.SMTP_TIMEOUT_SECONDS,
+            )
+        else:
+            smtp = smtplib.SMTP(
+                settings.SMTP_HOST,
+                settings.SMTP_PORT,
+                timeout=settings.SMTP_TIMEOUT_SECONDS,
+            )
+
+        with smtp:
+            smtp.ehlo()
+            if settings.SMTP_USE_TLS and not settings.SMTP_USE_SSL:
+                smtp.starttls()
+                smtp.ehlo()
+            if settings.SMTP_USERNAME:
+                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException) as exc:
+        raise EmailDeliveryError(error_message) from exc
+
+
 def send_project_invitation_email(
     *,
     recipient: str,
@@ -84,28 +111,67 @@ def send_project_invitation_email(
         subtype="html",
     )
 
-    try:
-        if settings.SMTP_USE_SSL:
-            smtp: smtplib.SMTP = smtplib.SMTP_SSL(
-                settings.SMTP_HOST,
-                settings.SMTP_PORT,
-                timeout=settings.SMTP_TIMEOUT_SECONDS,
-            )
-        else:
-            smtp = smtplib.SMTP(
-                settings.SMTP_HOST,
-                settings.SMTP_PORT,
-                timeout=settings.SMTP_TIMEOUT_SECONDS,
-            )
+    _deliver_email(message, "Không thể gửi email lời mời")
 
-        with smtp:
-            smtp.ehlo()
-            if settings.SMTP_USE_TLS and not settings.SMTP_USE_SSL:
-                smtp.starttls()
-                smtp.ehlo()
-            if settings.SMTP_USERNAME:
-                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-            smtp.send_message(message)
-    except (OSError, smtplib.SMTPException) as exc:
-        raise EmailDeliveryError("Không thể gửi email lời mời") from exc
+
+def send_task_deadline_email(
+    *,
+    recipient: str,
+    recipient_name: str,
+    project_name: str,
+    task_key: str,
+    task_title: str,
+    deadline_display: str,
+    task_url: str,
+) -> None:
+    """Tạo và gửi email nhắc hạn trước 1 giờ cho thành viên chưa hoàn thành công việc."""
+    if not smtp_is_configured():
+        raise EmailDeliveryError("SMTP chưa được cấu hình")
+
+    safe_recipient = html.escape(recipient_name)
+    safe_project = html.escape(project_name)
+    safe_key = html.escape(task_key)
+    safe_title = html.escape(task_title)
+    safe_deadline = html.escape(deadline_display)
+    safe_url = html.escape(task_url, quote=True)
+
+    message = EmailMessage()
+    message["Subject"] = f"[TaskFlow] Sắp hết hạn công việc {task_key}: {task_title}"
+    message["From"] = formataddr(
+        (settings.SMTP_FROM_NAME, settings.SMTP_FROM_EMAIL)
+    )
+    message["To"] = recipient
+    message.set_content(
+        f"Xin chào {recipient_name},\n\n"
+        f"Công việc {task_key} - {task_title} trong dự án {project_name} "
+        f"sẽ hết hạn lúc {deadline_display} (còn khoảng 1 giờ nữa) và hiện chưa hoàn thành.\n\n"
+        f"Xem công việc: {task_url}\n"
+    )
+    message.add_alternative(
+        f"""
+        <!doctype html>
+        <html lang="vi">
+          <body style="font-family:Arial,sans-serif;color:#1f2937;line-height:1.6">
+            <div style="max-width:560px;margin:32px auto;padding:28px;border:1px solid #e5e7eb;border-radius:16px">
+              <h2 style="margin-top:0;color:#dc2626">Nhắc hạn công việc sắp đến hạn</h2>
+              <p>Xin chào <strong>{safe_recipient}</strong>,</p>
+              <p>Công việc bạn được giao trong dự án <strong>{safe_project}</strong> còn khoảng <strong>1 giờ</strong> nữa sẽ hết hạn và hiện chưa ở trạng thái Hoàn thành:</p>
+              <div style="margin:20px 0;padding:16px;background:#f9fafb;border-radius:10px;border:1px solid #e5e7eb">
+                <p style="margin:0 0 6px"><strong>{safe_key}</strong> · {safe_title}</p>
+                <p style="margin:0;font-size:14px;color:#b91c1c">Hạn chót: <strong>{safe_deadline}</strong></p>
+              </div>
+              <p style="margin:24px 0">
+                <a href="{safe_url}" style="display:inline-block;padding:12px 20px;color:#fff;background:#5b5ce2;text-decoration:none;border-radius:8px">
+                  Mở công việc
+                </a>
+              </p>
+              <p style="font-size:13px;color:#6b7280">Vui lòng kiểm tra tiến độ và cập nhật trạng thái công việc đúng hạn.</p>
+            </div>
+          </body>
+        </html>
+        """,
+        subtype="html",
+    )
+
+    _deliver_email(message, "Không thể gửi email nhắc hạn công việc")
 

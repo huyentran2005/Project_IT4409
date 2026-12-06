@@ -5,6 +5,8 @@ from pydantic import BaseModel
 
 class NotificationResponse(BaseModel):
     id: str
+    userId: str
+    actorId: str | None = None
     projectId: str | None
     taskId: str | None
     taskKey: str | None

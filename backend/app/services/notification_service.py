@@ -1,15 +1,26 @@
+import logging
 import uuid
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, attributes, joinedload
 
+from app.core.config import settings
 from app.models.notification import Notification, NotificationSettings
-from app.models.project import Project
+from app.models.project import Project, Status
 from app.models.project_member import ProjectMember
 from app.models.project_role import Permission, ProjectRole, ProjectRolePermission
-from app.models.task import Task
+from app.models.task import Task, TaskAssignee
 from app.models.user import User
-from app.services.realtime import inbox_event
+from app.services.email_service import (
+    EmailDeliveryError,
+    send_task_deadline_email,
+    smtp_is_configured,
+)
+from app.services.realtime import commit_events, inbox_event
+
+logger = logging.getLogger(__name__)
 
 
 def viewable_projects(user_id):
@@ -106,3 +117,215 @@ def notify_mentions(db: Session, task: Task, actor: User, user_ids) -> set[uuid.
                      "projectName": task.project.name, "taskDeleted": False},
         ))
     return {user.id for user in users}
+
+
+def _set_reminder_state(setting: NotificationSettings, task_id: str, state: dict, cutoff_iso: str) -> None:
+    prefs = dict(setting.preferences or {})
+    raw_reminders = prefs.get("deadlineReminders")
+    reminders = {
+        tid: dict(val)
+        for tid, val in (raw_reminders.items() if isinstance(raw_reminders, dict) else [])
+        if isinstance(val, dict) and str(val.get("endDate", "")) >= cutoff_iso
+    }
+    reminders[task_id] = dict(state)
+    prefs["deadlineReminders"] = reminders
+    setting.preferences = prefs
+    attributes.flag_modified(setting, "preferences")
+
+
+def process_upcoming_deadline_notifications(
+    db: Session,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Quét các công việc chưa hoàn thành còn trong khoảng 1 giờ trước hạn (22:59–23:59)
+    để gửi thông báo trên thanh chuông và email cho thành viên được giao."""
+    now_utc = (
+        now.astimezone(timezone.utc)
+        if now and now.tzinfo
+        else now.replace(tzinfo=timezone.utc)
+        if now
+        else datetime.now(timezone.utc)
+    )
+    min_date = now_utc.date() - timedelta(days=1)
+    max_date = now_utc.date() + timedelta(days=1)
+
+    tasks = (
+        db.query(Task)
+        .join(Project, Project.id == Task.project_id)
+        .join(Status, Status.id == Task.status_id)
+        .options(
+            joinedload(Task.project),
+            joinedload(Task.status),
+            joinedload(Task.assignee_links).joinedload(TaskAssignee.user),
+        )
+        .filter(
+            Task.deleted_at.is_(None),
+            Task.completed_at.is_(None),
+            Project.deleted_at.is_(None),
+            Project.is_archived.is_(False),
+            Status.category != "done",
+            Task.end_date >= min_date,
+            Task.end_date <= max_date,
+        )
+        .all()
+    )
+    if not tasks:
+        return 0
+
+    events: list = []
+    pending_emails: list[tuple[User, NotificationSettings, Task, str, str, str]] = []
+    reminded_pairs: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    settings_cache: dict[uuid.UUID, NotificationSettings] = {}
+
+    for task in tasks:
+        project = task.project
+        if project is None:
+            continue
+        zone = ZoneInfo(project.timezone or "Asia/Ho_Chi_Minh")
+        now_local = now_utc.astimezone(zone)
+        deadline_at = datetime.combine(task.end_date, time(23, 59, 0), tzinfo=zone)
+        remind_from = deadline_at - timedelta(hours=1)
+        end_of_day = datetime.combine(task.end_date, time(23, 59, 59, 999999), tzinfo=zone)
+        if not (remind_from <= now_local <= end_of_day):
+            continue
+
+        assignee_ids = {link.user_id for link in task.assignee_links if link.user_id}
+        if not assignee_ids:
+            continue
+
+        users = (
+            db.query(User)
+            .filter(
+                User.id.in_(assignee_ids),
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+                exists(viewable_projects(User.id).where(ProjectMember.project_id == task.project_id)),
+            )
+            .all()
+        )
+        if not users:
+            continue
+
+        missing_setting_ids = [u.id for u in users if u.id not in settings_cache]
+        if missing_setting_ids:
+            existing_settings = (
+                db.query(NotificationSettings)
+                .filter(NotificationSettings.user_id.in_(missing_setting_ids))
+                .all()
+            )
+            for item in existing_settings:
+                settings_cache[item.user_id] = item
+
+        key = f"{project.key.upper()}-{task.number}"
+        end_iso = task.end_date.isoformat()
+        cutoff_iso = (now_local.date() - timedelta(days=7)).isoformat()
+        task_id_str = str(task.id)
+
+        for user in users:
+            setting = settings_cache.get(user.id)
+            if setting is None:
+                setting = NotificationSettings(
+                    user_id=user.id,
+                    in_app_enabled=True,
+                    email_enabled=True,
+                    preferences={},
+                )
+                db.add(setting)
+                settings_cache[user.id] = setting
+
+            raw_reminders = (setting.preferences or {}).get("deadlineReminders") or {}
+            prev_state = raw_reminders.get(task_id_str) if isinstance(raw_reminders, dict) else None
+            if isinstance(prev_state, dict) and prev_state.get("endDate") == end_iso:
+                state = {
+                    "endDate": end_iso,
+                    "inApp": bool(prev_state.get("inApp", False)),
+                    "email": bool(prev_state.get("email", False)),
+                }
+            else:
+                state = {"endDate": end_iso, "inApp": False, "email": False}
+
+            if setting.in_app_enabled and not state["inApp"]:
+                db.add(
+                    Notification(
+                        user_id=user.id,
+                        project_id=task.project_id,
+                        actor_id=None,
+                        type="task_deadline_soon",
+                        title=f"Sắp hết hạn lúc 23:59 · {key}"[:200],
+                        payload={
+                            "taskId": task_id_str,
+                            "taskKey": key,
+                            "taskTitle": task.title,
+                            "projectName": project.name,
+                            "taskDeleted": False,
+                            "endDate": end_iso,
+                        },
+                    )
+                )
+                events.append(inbox_event(user.id))
+                state["inApp"] = True
+                _set_reminder_state(setting, task_id_str, state, cutoff_iso)
+                reminded_pairs.add((task.id, user.id))
+
+            if setting.email_enabled and not state["email"]:
+                pending_emails.append((user, setting, task, key, end_iso, cutoff_iso))
+
+    if events or reminded_pairs:
+        commit_events(db, *events)
+
+    if pending_emails and smtp_is_configured():
+        frontend_base = settings.FRONTEND_URL.rstrip("/")
+        for user, setting, task, key, end_iso, cutoff_iso in pending_emails:
+            task_id_str = str(task.id)
+            deadline_display = f"23:59 ngày {task.end_date.strftime('%d/%m/%Y')}"
+            task_url = f"{frontend_base}/?projectId={task.project_id}&taskId={task.id}"
+            try:
+                send_task_deadline_email(
+                    recipient=user.email,
+                    recipient_name=user.full_name,
+                    project_name=task.project.name,
+                    task_key=key,
+                    task_title=task.title,
+                    deadline_display=deadline_display,
+                    task_url=task_url,
+                )
+            except EmailDeliveryError:
+                logger.warning(
+                    "Không gửi được email nhắc hạn cho %s (%s)", user.email, key, exc_info=True
+                )
+                continue
+
+            raw_reminders = (setting.preferences or {}).get("deadlineReminders") or {}
+            curr = raw_reminders.get(task_id_str) if isinstance(raw_reminders, dict) else None
+            state = {
+                "endDate": end_iso,
+                "inApp": bool(curr.get("inApp", False)) if isinstance(curr, dict) else False,
+                "email": True,
+            }
+            _set_reminder_state(setting, task_id_str, state, cutoff_iso)
+            reminded_pairs.add((task.id, user.id))
+            db.commit()
+
+    return len(reminded_pairs)
+
+
+def run_deadline_reminder_check() -> int:
+    from redis.exceptions import RedisError
+    from app.db.session import SessionLocal
+    from app.services.realtime import publisher
+
+    try:
+        acquired = publisher.set("taskflow:lock:deadline_reminders", "1", nx=True, ex=50)
+        if not acquired:
+            return 0
+    except RedisError:
+        pass
+
+    with SessionLocal() as db:
+        try:
+            return process_upcoming_deadline_notifications(db)
+        except Exception:
+            db.rollback()
+            logger.exception("Lỗi khi quét thông báo sắp đến hạn công việc")
+            return 0
