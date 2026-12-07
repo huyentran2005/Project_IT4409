@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.notification import Notification, NotificationSettings
 from app.models.project import Project
+from app.models.project_content import Meeting, MeetingAttendee
 from app.models.project_member import ProjectMember
 from app.models.project_role import Permission, ProjectRole, ProjectRolePermission
 from app.models.task import Task
@@ -106,3 +107,27 @@ def notify_mentions(db: Session, task: Task, actor: User, user_ids) -> set[uuid.
                      "projectName": task.project.name, "taskDeleted": False},
         ))
     return {user.id for user in users}
+
+
+def notify_meeting(db: Session, meeting: Meeting, actor: User, kind: str, message: str,
+                   project_name: str) -> list:
+    """Thông báo cho người tham dự meeting (trừ người thao tác); không commit riêng.
+
+    kind: "meeting_updated" | "meeting_cancelled". Chỉ gửi cho thành viên đang hoạt động,
+    còn quyền xem dự án và không tắt thông báo trong ứng dụng. Trả về các sự kiện realtime.
+    """
+    attendee_ids = select(MeetingAttendee.user_id).where(MeetingAttendee.meeting_id == meeting.id)
+    users = db.query(User).filter(
+        User.id.in_(attendee_ids), User.id != actor.id, User.is_active.is_(True), User.deleted_at.is_(None),
+        exists(viewable_projects(User.id).where(ProjectMember.project_id == meeting.project_id)),
+        ~exists(select(NotificationSettings.user_id).where(
+            NotificationSettings.user_id == User.id, NotificationSettings.in_app_enabled.is_(False)
+        )),
+    ).all()
+    for user in users:
+        db.add(Notification(
+            user_id=user.id, project_id=meeting.project_id, actor_id=actor.id, type=kind,
+            title=f"{actor.full_name} {message}"[:200],
+            payload={"meetingId": str(meeting.id), "meetingTitle": meeting.title, "projectName": project_name},
+        ))
+    return [inbox_event(user.id) for user in users]
