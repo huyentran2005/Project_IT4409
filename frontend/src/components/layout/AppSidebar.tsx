@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Icon } from '../ui/Icon'
 import type { ProjectSummary } from '../../types/task'
+import { pickRecentProjects, RECENT_PROJECT_LIMIT } from '../../utils/recentProjects'
 
 const navigation = [
   { icon: 'grid', label: 'Tổng quan' },
@@ -12,6 +14,7 @@ interface AppSidebarProps {
   activeSection: string
   activeProjectId: string
   projects: ProjectSummary[]
+  recentProjectIds: string[]
   onNavigate: (label: string) => void
   onSelectProject: (projectId: string) => void
   onCreateProject: () => void
@@ -19,7 +22,9 @@ interface AppSidebarProps {
   onClose: () => void
 }
 
-export function AppSidebar({ open, activeSection, activeProjectId, projects, onNavigate, onSelectProject, onCreateProject, onToggleHidden, onClose }: AppSidebarProps) {
+export function AppSidebar({ open, activeSection, activeProjectId, projects, recentProjectIds, onNavigate, onSelectProject, onCreateProject, onToggleHidden, onClose }: AppSidebarProps) {
+  const [showAll, setShowAll] = useState(false)
+  const visibleProjects = showAll ? projects : pickRecentProjects(projects, recentProjectIds)
   return (
     <>
       <aside className={`sidebar ${open ? 'sidebar--open' : ''}`}>
@@ -44,12 +49,18 @@ export function AppSidebar({ open, activeSection, activeProjectId, projects, onN
               <span>Dự án</span>
               <button onClick={onCreateProject} aria-label="Tạo dự án"><Icon name="plus" size={16} /></button>
             </div>
-            {projects.map((project) => (
+            {visibleProjects.map((project) => (
               <button className={`project-link ${activeSection === 'Dự án' && activeProjectId === project.id ? 'project-link--active' : ''}`} onClick={() => { onSelectProject(project.id); onNavigate('Dự án') }} key={project.id}>
                 <span className="project-dot" style={{ background: project.color }} />
                 <span>{project.name}</span>
               </button>
             ))}
+            {projects.length > RECENT_PROJECT_LIMIT && (
+              <button className="project-link project-link--more" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
+                <span className="project-more-icon"><Icon name="chevron" size={14} /></span>
+                <span>{showAll ? 'Thu gọn' : `Xem tất cả (${projects.length})`}</span>
+              </button>
+            )}
           </div>
         </nav>
 

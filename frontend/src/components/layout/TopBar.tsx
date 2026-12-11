@@ -10,6 +10,7 @@ interface TopBarProps {
   notificationVersion: number
   projectName: string
   showProjectActions?: boolean
+  onOpenProjects?: () => void
   query: string
   onQueryChange: (value: string) => void
   tasks: Task[]
@@ -29,7 +30,7 @@ const highlightMatch = (value: string, query: string) => {
   return value.split(matcher).map((part, index) => index % 2 === 1 ? <mark key={`${part}-${index}`}>{part}</mark> : part)
 }
 
-export function TopBar({ notificationVersion, projectName, showProjectActions = true, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onLogout, onOpenNotification }: TopBarProps) {
+export function TopBar({ notificationVersion, projectName, showProjectActions = true, onOpenProjects, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onLogout, onOpenNotification }: TopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [searchFocused, setSearchFocused] = useState(false)
   const [debouncedQuery, setDebouncedQuery] = useState(query)
@@ -71,7 +72,7 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
   return (
     <header className="topbar">
       <button className="icon-button menu-button" onClick={onMenu} aria-label="Mở menu"><Icon name="list" /></button>
-      <div className="topbar__crumb">{showProjectActions && <><span>Dự án</span><Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
+      <div className="topbar__crumb">{showProjectActions && <>{onOpenProjects ? <button type="button" className="topbar__crumb-link" onClick={onOpenProjects} title="Quay lại danh sách tất cả dự án">Dự án</button> : <span>Dự án</span>}<Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
       <div className="global-search-wrap">
       <label className="global-search">
         <Icon name="search" size={18} />

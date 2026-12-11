@@ -4,6 +4,7 @@ import { taskApi } from '../services/taskApi'
 import { Avatar } from '../components/ui/Avatar'
 import { Icon } from '../components/ui/Icon'
 import { getStoredUser } from '../utils/session'
+import { pickRecentProjects } from '../utils/recentProjects'
 
 const statusLabels: Record<Task['status'], string> = {
   backlog: 'Cần làm',
@@ -17,15 +18,17 @@ const formatHours = (minutes: number) => `${Math.floor(minutes / 60)}h${minutes 
 interface OverviewPageProps {
   board: BoardData
   projects: ProjectSummary[]
+  recentProjectIds: string[]
   allTasks: Task[]
   timesheetVersion: number
   onSelectProject: (projectId: string) => void
   onOpenProject: () => void
+  onOpenAllProjects: () => void
   onOpenMyTasks: () => void
   onOpenTask: (task: Task) => void
 }
 
-export function OverviewPage({ board, projects, allTasks, timesheetVersion, onSelectProject, onOpenProject, onOpenMyTasks, onOpenTask }: OverviewPageProps) {
+export function OverviewPage({ board, projects, recentProjectIds, allTasks, timesheetVersion, onSelectProject, onOpenProject, onOpenAllProjects, onOpenMyTasks, onOpenTask }: OverviewPageProps) {
   const displayUser = getStoredUser()
   const [summary, setSummary] = useState<TimesheetSummary | null>(null)
   useEffect(() => {
@@ -68,8 +71,8 @@ export function OverviewPage({ board, projects, allTasks, timesheetVersion, onSe
 
       <section className="dashboard-columns">
         <article className="dashboard-panel recent-project">
-          <header><h2>Dự án của bạn ({projects.length})</h2><button onClick={onOpenProject}>Xem tất cả</button></header>
-          {projects.map((project) => {
+          <header><h2>Dự án của bạn ({projects.length})</h2><button onClick={onOpenAllProjects}>Xem tất cả</button></header>
+          {pickRecentProjects(projects, recentProjectIds).map((project) => {
             const projTotal = project.totalTasks ?? tasks.filter((t) => t.projectId === project.id).length
             const projDone = project.doneTasks ?? tasks.filter((t) => t.projectId === project.id && t.status === 'done').length
             const projProgress = projTotal > 0 ? Math.round((projDone / projTotal) * 100) : project.progress
