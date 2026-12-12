@@ -55,6 +55,13 @@ class MeetingUpdate(BaseModel):
     meetingUrl: str | None = Field(default=None, min_length=1, max_length=2000)
     description: str | None = Field(default=None, max_length=5000)
 
+    @field_validator("title", "date", "startTime", "endTime", "location", "meetingUrl", mode="before")
+    @classmethod
+    def _reject_null(cls, value):
+        if value is None:
+            raise ValueError("Không được gửi null; bỏ trường này để giữ giá trị hiện tại")
+        return value
+
     @field_validator("title", "location")
     @classmethod
     def _not_blank(cls, v: str | None) -> str | None:

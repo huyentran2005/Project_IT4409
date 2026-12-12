@@ -159,7 +159,7 @@ def compute_meeting_update(current: MeetingOut, body: MeetingUpdate) -> tuple[di
     Gộp giá trị hiện tại với các trường được gửi lên (hàm thuần, dễ test).
     Trả về (giá trị mới đầy đủ, changes) — changes chỉ chứa trường thật sự khác, dạng {khóa: {old, new}}.
     """
-    sent = body.model_dump(exclude_unset=True)
+    sent = body.model_dump(exclude_unset=True, exclude_none=True)
     merged = current.model_dump()
     for field, value in sent.items():
         merged[field] = value.isoformat() if field == "date" else value.strftime("%H:%M") if field in ("startTime", "endTime") else value
@@ -250,15 +250,20 @@ def cancel_meeting(
     Hủy meeting (xóa mềm: đặt `cancelled_at`, meeting biến mất khỏi danh sách/lịch nhưng dữ liệu còn trong DB).
 
     Hiệu ứng: ghi `activity_logs` (action "deleted") và thông báo cho người tham dự.
-    Output: 204; 403 không có quyền; 404 không thấy meeting (hoặc đã hủy / thuộc dự án khác).
+    Output: 204 (kể cả đã hủy); 403 không có quyền; 404 không thấy meeting hoặc thuộc dự án khác.
     """
     meeting = (
         db.query(Meeting)
-        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id, Meeting.cancelled_at.is_(None))
+        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id)
+        .populate_existing()
+        .with_for_update()
         .first()
     )
     if not meeting:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy meeting")
+    if meeting.cancelled_at is not None:
+        db.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     meeting.cancelled_at = datetime.now(timezone.utc)
     _log_activity(db, access, "meeting", meeting.id, "deleted", f"đã hủy meeting · {meeting.title}")
     events = notify_meeting(db, meeting, access.user, "meeting_cancelled",
@@ -280,26 +285,6 @@ def list_meetings(
         .all()
     )
     return [_meeting_out(m, access.timezone) for m in rows]
-
-
-@router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_meeting(
-    meeting_id: uuid.UUID,
-    access: ProjectAccess = Depends(project_permission("task.manage")),
-    db: Session = Depends(get_db),
-) -> None:
-    meeting = (
-        db.query(Meeting)
-        .filter(Meeting.id == meeting_id, Meeting.project_id == access.project_id)
-        .with_for_update()
-        .first()
-    )
-    if not meeting:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy cuộc họp trong dự án.")
-    if meeting.cancelled_at is None:
-        meeting.cancelled_at = datetime.now(ZoneInfo("UTC"))
-        _log_activity(db, access, "meeting", meeting.id, "deleted", f"Đã hủy cuộc họp · {meeting.title}")
-        db.commit()
 
 
 # --------------------------------------------------------------------------- Documents
