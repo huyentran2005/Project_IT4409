@@ -19,7 +19,7 @@ def notification_response(entry: Notification):
     payload = entry.payload or {}
     return NotificationResponse(
         id=str(entry.id), projectId=str(entry.project_id) if entry.project_id else None,
-        taskId=payload.get("taskId"), taskKey=payload.get("taskKey"), taskTitle=payload.get("taskTitle"),
+        taskId=payload.get("taskId"), taskKey=payload.get("taskKey"), taskTitle=payload.get("taskTitle") or payload.get("meetingTitle"),
         projectName=payload.get("projectName"), taskDeleted=bool(payload.get("taskDeleted", False)),
         type=entry.type, title=entry.title,
         readAt=(entry.read_at.replace(tzinfo=timezone.utc) if entry.read_at and not entry.read_at.tzinfo else entry.read_at),
