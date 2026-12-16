@@ -53,9 +53,34 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
 
   return (
     <main className="dashboard-page">
-      <header className="dashboard-heading"><div><h1>{t("Xin chào,")} {displayUser.name} <span>👋</span></h1><p>{t("Tổng quan các dự án và công việc của bạn.")}</p></div></header>
+      <header className="dashboard-heading">
+        <div>
+          <h1>{t("Xin chào,")} {displayUser.name} <span>👋</span></h1>
+          <p>{t("Tổng quan các dự án và công việc của bạn.")}</p>
+        </div>
+        {summary && summary.missingDays > 0 && (
+          <div className="dashboard-timelog-warn" role="status">
+            <Icon name="clock" size={14} />
+            <span>{t("Thiếu log")} {summary.missingDays} {t("ngày làm việc")}</span>
+          </div>
+        )}
+      </header>
 
-      {summary && <section className="dashboard-timelog" aria-label={t("Giờ log tuần này")}><div><span>{t("Giờ log tuần này")}</span><strong>{formatHours(summary.weekMinutes)}</strong>{summary.weekOvertimeMinutes > 0 && <small>{t("trong đó OT")} {formatHours(summary.weekOvertimeMinutes)}</small>}</div><div><span>{t("Hôm nay")}</span><strong>{formatHours(summary.todayMinutes)}</strong></div>{summary.missingDays > 0 && <p className="warn">{t("Thiếu log")} {summary.missingDays} {t("ngày làm việc")}</p>}</section>}
+      {summary && (
+        <section className="dashboard-timelog" aria-label={t("Giờ log tuần này")}>
+          <div>
+            <span>{t("Giờ log tuần này")}</span>
+            <i className="stat-icon stat-icon--indigo"><Icon name="calendar" size={21} /></i>
+            <strong>{formatHours(summary.weekMinutes)}</strong>
+            {summary.weekOvertimeMinutes > 0 && <small>{t("trong đó OT")} {formatHours(summary.weekOvertimeMinutes)}</small>}
+          </div>
+          <div>
+            <span>{t("Hôm nay")}</span>
+            <i className="stat-icon stat-icon--indigo"><Icon name="clock" size={21} /></i>
+            <strong>{formatHours(summary.todayMinutes)}</strong>
+          </div>
+        </section>
+      )}
 
       <section className="dashboard-stats">
         <article><span>{t("Tổng dự án")}</span><i className="stat-icon stat-icon--blue"><Icon name="folder" size={21} /></i><strong>{projects.length}</strong><small>{activeProjectsCount} {t("đang hoạt động")}</small></article>
@@ -79,11 +104,14 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
             const projProgress = projTotal > 0 ? Math.round((projDone / projTotal) * 100) : project.progress
             return (
               <button className="project-summary-row" onClick={() => { onSelectProject(project.id); onOpenProject() }} key={project.id}>
-                <span className="project-icon" style={{ background: project.color }}>{project.key}</span>
-                <div>
-                  <strong>{project.name}</strong>
-                  <span>{projTotal} {t("công việc ·")} {projDone} {t("hoàn thành")}</span>
-                  <div><i style={{ width: `${projProgress}%` }} /></div>
+                <span className="project-icon" style={{ background: project.color }} aria-hidden="true"><Icon name="folder" size={22} /></span>
+                <div className="project-summary-row__body">
+                  <span className="project-summary-row__title">
+                    <strong title={project.name}>{project.name}</strong>
+                    <code className="project-key-badge">{project.key}</code>
+                  </span>
+                  <span className="project-summary-row__meta">{projTotal} {t("công việc ·")} {projDone} {t("hoàn thành")}</span>
+                  <div className="project-summary-row__bar"><i style={{ width: `${projProgress}%` }} /></div>
                 </div>
                 <b>{projProgress}%</b>
               </button>

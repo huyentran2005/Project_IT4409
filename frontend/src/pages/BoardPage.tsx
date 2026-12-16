@@ -97,7 +97,17 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
   return (
     <main className="page">
       <section className="project-hero">
-        <div className="project-identity"><span className="project-icon" style={{ background: board.project.color }}>{board.project.key}</span><div><div className="eyebrow">{t("DỰ ÁN PHẦN MỀM")}</div><h1>{board.project.name}</h1><p>{board.project.description}</p></div></div>
+        <div className="project-identity">
+          <span className="project-icon" style={{ background: board.project.color }} aria-hidden="true"><Icon name="folder" size={22} /></span>
+          <div>
+            <div className="eyebrow">{t("DỰ ÁN PHẦN MỀM")}</div>
+            <div className="project-identity__title">
+              <h1>{board.project.name}</h1>
+              <code className="project-key-badge">{board.project.key}</code>
+            </div>
+            <p>{board.project.description}</p>
+          </div>
+        </div>
         <div className="project-summary">
           <div className="member-stack" onClick={() => setSettingsOpen(true)}>{board.project.members.slice(0, 4).map((member) => <Avatar user={member} size={32} key={member.id} />)}{board.project.members.length > 4 && <button>+{board.project.members.length - 4}</button>}</div>
           <button className="secondary-button" onClick={() => setSettingsOpen(true)}><Icon name="users" size={16} />{t("Mời thành viên")}</button>

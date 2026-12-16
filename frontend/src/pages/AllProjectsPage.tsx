@@ -87,8 +87,8 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, onOpenPr
             return (
               <button className="all-projects-card" type="button" onClick={() => onOpenProject(project.id)} key={project.id}>
                 <span className="all-projects-card__top">
-                  <span className="all-projects-card__icon" style={{ background: project.color }} aria-hidden="true">{project.key.slice(0, 3)}</span>
-                  <span className="all-projects-card__title"><strong title={project.name}>{project.name}</strong><small>Mã dự án: {project.key}</small></span>
+                  <span className="all-projects-card__icon" style={{ background: project.color }} aria-hidden="true"><Icon name="folder" size={22} /></span>
+                  <span className="all-projects-card__title"><strong title={project.name}>{project.name}</strong><small><code className="project-key-badge">{project.key}</code></small></span>
                 </span>
                 <span className="all-projects-card__meta">{total} công việc · {done} hoàn thành</span>
                 <span className="all-projects-card__progress">
