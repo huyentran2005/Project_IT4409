@@ -42,6 +42,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
       postgres:
         image: postgres:16-alpine
         env:
@@ -56,6 +63,7 @@ jobs:
     env:
       PYTHONPATH: backend:.
       DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/ci
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/0
       QDRANT_URL: http://127.0.0.1:6333
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +75,21 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
-      - run: python -m unittest discover -s backend/tests -q
+      - name: Run backend tests
+        run: |
+          mkdir -p outputs
+          test_exit=0
+          python -m unittest discover -s backend/tests -q > outputs/backend-unittest.log 2>&1 || test_exit=$?
+          tail -n 120 outputs/backend-unittest.log
+          exit "$test_exit"
+      - name: Save complete backend test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-log
+          path: outputs/backend-unittest.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Validate fresh PostgreSQL schema
         run: |
           docker run --rm --network host -e PGPASSWORD=ci \
