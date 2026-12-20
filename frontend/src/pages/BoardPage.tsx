@@ -127,6 +127,9 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
         <div className="board-stats"><span><strong>{total}</strong> {t("công việc")}</span><span><strong>{done}</strong> {t("hoàn thành")}</span><div className="filter-menu"><button className={`filter-button ${filtersOpen ? 'active' : ''}`} onClick={() => setFiltersOpen((value) => !value)}><Icon name="filter" size={16} />{t("Bộ lọc")}</button>{filtersOpen && <div className="filter-popover"><strong>{t("Lọc công việc")}</strong>{filters.map((item) => <button className={filter === item.id ? 'active' : ''} onClick={() => { onFilter(item.id); setFiltersOpen(false) }} key={item.id}>{t(item.label)}<span>{filter === item.id ? '✓' : ''}</span></button>)}</div>}</div></div>
       </section>}
 
+      <div className={`project-view${['board', 'list', 'calendar'].includes(activeView) ? ' project-view--scroll' : ''}`}
+        tabIndex={['board', 'list', 'calendar'].includes(activeView) ? 0 : undefined}
+        role="region" aria-label={t('Nội dung dự án')}>
       {activeView === 'board' ? <section className="board" aria-label={t("Bảng Kanban")}>{columns.map((column) => <BoardColumn column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
         : activeView === 'list' ? <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />
           : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} onEditMeeting={setEditingMeeting} />
@@ -134,6 +137,7 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
               : activeView === 'activity' ? <SystemLogView key={`activity-${board.project.id}`} projectId={board.project.id} />
                 : activeView === 'evaluation' ? <MemberEvaluationView key={`evaluation-${board.project.id}`} projectId={board.project.id} />
                   : null}
+      </div>
       {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
       {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
       {editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}

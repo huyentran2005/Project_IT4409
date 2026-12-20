@@ -2,7 +2,7 @@
 
 :root { font-family: Roboto, 'Segoe UI', Arial, sans-serif; color: #172033; background: #f6f7fb; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
-html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
+html, body, #root { min-width: 0; min-height: 100%; margin: 0; }
 button, input, select { font: inherit; }
 button { color: inherit; }
 button, select { cursor: pointer; }

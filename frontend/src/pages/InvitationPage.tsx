@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 
 import { ApiError } from '../services/apiClient'
 import { projectApi } from '../services/projectApi'
+import { Icon } from '../components/ui/Icon'
+import { getStoredUser } from '../utils/session'
 import type { AuthMode } from './AuthPage'
 
 
@@ -41,6 +43,7 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
   const [choosingAuth, setChoosingAuth] = useState<AuthMode | null>(null)
   const [accountError, setAccountError] = useState('')
   const registrationRequired = result?.kind === 'account' ? result.registrationRequired : null
+  const currentEmail = authenticated ? getStoredUser().email : ''
 
   useEffect(() => {
     let active = true
@@ -105,7 +108,7 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
 
   return (
     <main className="invitation-page">
-      <section className="invitation-card">
+      <section className={`invitation-card${!loading && result?.kind === 'account' ? ' invitation-card--account' : ''}`}>
         <header className="invitation-card__header">
           <span className="invitation-card__brand">TF</span>
           <span>TaskFlow</span>
@@ -114,15 +117,23 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
         {loading ? (
           <div className="invitation-loading">{t("Đang tải thông tin lời mời...")}</div>
         ) : result?.kind === 'account' ? (
-          <>
+          <div className="invitation-account">
+            <span className="invitation-account__icon"><Icon name="mail" size={26} /></span>
             <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
-            <h1>{t(registrationRequired ? 'Tài khoản chưa tồn tại' : 'Dùng email nhận lời mời')}</h1>
+            <h1>{t('Tham gia cùng nhóm của bạn')}</h1>
             <p className="invitation-card__intro">{t(registrationRequired
-              ? 'Vui lòng đăng ký bằng email nhận lời mời.'
+              ? ''
               : registrationRequired === false
-                ? 'Vui lòng đăng nhập bằng email nhận lời mời.'
-                : 'Đăng nhập bằng email nhận lời mời. Nếu chưa có tài khoản, hãy đăng ký bằng email đó.')}</p>
-          </>
+                ? 'Đăng nhập bằng email nhận lời mời để tiếp tục.'
+                : '')}</p>
+            {currentEmail && <div className="invitation-account__current">
+              <span className="invitation-account__user"><Icon name="user" size={19} /></span>
+              <span><small>{t('Tài khoản hiện tại')}</small><strong>{currentEmail}</strong></span>
+            </div>}
+            {authenticated && result.message && <p className="invitation-account__notice" role="status">
+              {t('')}
+            </p>}
+          </div>
         ) : invitation ? (
           <>
             <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
@@ -154,7 +165,7 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
           </>
         )}
 
-        {result?.message && <div className={`invitation-result invitation-result--${result.kind === 'success' ? 'success' : 'error'}`}>{result.message}</div>}
+        {result?.kind !== 'account' && result?.message && <div className={`invitation-result invitation-result--${result.kind === 'success' ? 'success' : 'error'}`}>{result.message}</div>}
         {accountError && <div className="invitation-result invitation-result--error" role="alert">{accountError}</div>}
 
         {!loading && result?.kind === 'account' ? (
@@ -164,7 +175,8 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
               {t(choosingAuth === 'login' ? 'Đang xử lý...' : authenticated ? 'Đổi tài khoản' : 'Đăng nhập')}
             </button>}
             {registrationRequired !== false && <button className="primary-button" type="button" disabled={choosingAuth !== null} onClick={() => void chooseAuth('register')}>
-              {t(choosingAuth === 'register' ? 'Đang xử lý...' : 'Đăng ký')}
+              {t(choosingAuth === 'register' ? 'Đang xử lý...' : 'Đăng ký để tiếp tục')}
+              {choosingAuth !== 'register' && <Icon name="chevron" size={16} />}
             </button>}
           </div>
         ) : invitation?.status === 'pending' && result?.kind !== 'success' ? (
@@ -179,6 +191,9 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
         ) : invitation && result?.kind === 'success' ? (
           <button className="primary-button" onClick={() => window.location.assign('/')}>{t("Về trang chính")}</button>
         ) : null}
+        {!loading && result?.kind === 'account' && <p className="invitation-card__footnote">
+          {t('Đăng nhập hoặc đăng ký xong, bạn sẽ tự quay lại lời mời này.')}
+        </p>}
       </section>
     </main>
   )

@@ -187,7 +187,7 @@ export function TaskDrawer({ task, members, reviewRequested, overdueReasonRequir
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label={t("Đóng chi tiết")} />
-      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label={t("Chi tiết công việc")} onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.clientX - edge <= 28) startResize(event) }}>
+      <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label={t("Chi tiết công việc")} onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.pointerType === 'mouse' && window.matchMedia('(min-width: 901px)').matches && event.clientX - edge <= 28) startResize(event) }}>
         <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label={t("Kéo để thay đổi chiều rộng sidebar")} />
         <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions"><div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label={t("Tùy chọn công việc")} aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />{t("Xóa công việc")}</button></div>}</div><button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div></div>
         <fieldset className="drawer-content" disabled={saving} style={{ border: 0, margin: 0, minWidth: 0 }}>

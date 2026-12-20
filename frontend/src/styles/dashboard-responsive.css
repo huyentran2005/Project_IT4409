@@ -1,0 +1,221 @@
+/* Reflow against the available content width, including browser zoom/sidebar changes. */
+.dashboard-page:is(.overview-page, .my-work-page) {
+  container: dashboard / inline-size;
+  min-width: 0;
+  padding: clamp(1rem, 2.2vw, 2rem);
+}
+
+:is(.overview-page, .my-work-page) .dashboard-heading {
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+:is(.overview-page, .my-work-page) .dashboard-heading > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(.overview-page, .my-work-page) .dashboard-heading h1 {
+  font-size: clamp(1.625rem, 1.2rem + 1vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+:is(.overview-page, .my-work-page) .dashboard-heading p {
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:is(.overview-page, .my-work-page) :is(.dashboard-stats, .work-stats) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:is(.overview-page, .my-work-page) :is(.dashboard-stats, .work-stats, .dashboard-columns, .work-grid, .status-summary, .dashboard-timelog) > * {
+  min-width: 0;
+}
+
+:is(.overview-page, .my-work-page) :is(.dashboard-stats article, .work-stats article, .dashboard-timelog > div) {
+  padding: clamp(1rem, 1.6vw, 1.5625rem);
+}
+
+.overview-page :is(.dashboard-stats article, .dashboard-timelog > div) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: .5rem .75rem;
+}
+
+.overview-page :is(.dashboard-stats article, .dashboard-timelog > div) > span {
+  grid-column: 1;
+  margin-bottom: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.overview-page .stat-icon {
+  position: static;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 2.875rem;
+  height: 2.875rem;
+}
+
+.overview-page :is(.dashboard-stats article, .dashboard-timelog > div) > strong {
+  grid-column: 1;
+  margin-top: .75rem;
+  font-size: 2.125rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.overview-page :is(.dashboard-stats article, .dashboard-timelog > div) > small {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:is(.overview-page, .my-work-page) :is(.dashboard-stats article, .work-stats article) {
+  min-height: 11.125rem;
+}
+
+.my-work-page .work-stats article > :is(span, p) {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.overview-page .dashboard-columns {
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+}
+
+.overview-page .status-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.overview-page .status-summary article {
+  flex-wrap: wrap;
+}
+
+.my-work-page .work-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(16rem, .95fr);
+}
+
+.my-work-page .today-panel {
+  grid-column: span 2;
+}
+
+.my-work-page :is(.project-donut-panel, .activity-panel) {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+:is(.overview-page, .my-work-page) .dashboard-panel > header {
+  height: auto;
+  min-height: 4.125rem;
+  padding: 1rem clamp(1rem, 1.6vw, 1.5625rem);
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+}
+
+:is(.overview-page, .my-work-page) .dashboard-panel > header h2 {
+  min-width: 0;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+:is(.overview-page, .my-work-page) .empty-dashboard {
+  padding: 1rem;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.my-work-page .donut-content {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  padding: .5rem 1rem 1.5rem;
+}
+
+.my-work-page .donut-content > div:last-child {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.my-work-page .donut-content p {
+  display: grid;
+  grid-template-columns: .5625rem minmax(0, 1fr) auto;
+  gap: .5rem;
+  align-items: center;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.my-work-page .donut-content p strong {
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+.my-work-page .activity-row {
+  grid-template-columns: 2.1875rem minmax(0, 1fr) auto;
+}
+
+.my-work-page .activity-row span {
+  overflow-wrap: anywhere;
+}
+
+.my-work-page :is(.bar-chart, .completion-bars) {
+  margin-inline: 1rem;
+}
+
+@container dashboard (max-width: 68rem) {
+  .my-work-page .work-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .my-work-page .today-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+@container dashboard (max-width: 56rem) {
+  :is(.overview-page, .my-work-page) :is(.dashboard-stats, .work-stats),
+  .overview-page .status-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-page .dashboard-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container dashboard (max-width: 35rem) {
+  :is(.overview-page, .my-work-page) :is(.dashboard-stats, .work-stats, .work-grid, .dashboard-timelog) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .my-work-page .today-panel {
+    grid-column: auto;
+  }
+
+  :is(.overview-page, .my-work-page) :is(.dashboard-stats article, .work-stats article) {
+    min-height: 10rem;
+  }
+
+  .my-work-page .dashboard-task-row {
+    flex-wrap: wrap;
+  }
+
+  .my-work-page .dashboard-task-row > span {
+    flex-basis: 100%;
+  }
+}
+
+@container dashboard (max-width: 23rem) {
+  .overview-page .status-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

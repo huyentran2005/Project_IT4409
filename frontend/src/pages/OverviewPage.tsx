@@ -52,7 +52,7 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
   const activeProjectsCount = Math.max(0, projects.length - completedProjectsCount)
 
   return (
-    <main className="dashboard-page">
+    <main className="dashboard-page overview-page">
       <header className="dashboard-heading">
         <div>
           <h1>{t("Xin chào,")} {displayUser.name} <span>👋</span></h1>
