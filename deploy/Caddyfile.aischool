@@ -1,0 +1,23 @@
+# Host-level HTTPS proxy. Docker Nginx continues to own port 80, including
+# the local health checks used by the deployment workflow.
+{
+    auto_https disable_redirects
+}
+
+(taskflow_tls) {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+}
+
+https://taskflow.aischool.io.vn {
+    import taskflow_tls
+    reverse_proxy 127.0.0.1:80
+}
+
+https://aischool.io.vn {
+    import taskflow_tls
+    redir https://taskflow.aischool.io.vn{uri} 308
+}
