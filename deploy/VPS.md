@@ -1,4 +1,4 @@
-﻿# Triển khai VPS và CI/CD
+# Triển khai VPS và CI/CD
 
 VPS: Ubuntu 22.04, IP `221.121.3.102`, SSH port 22. Docker đã cài.
 Ứng dụng: `/opt/Project_IT4409`.
@@ -36,17 +36,44 @@ Windows PowerShell, ngoài cửa sổ SSH:
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
-ssh-keygen -t ed25519 -C "github-actions-it4409" -f "$env:USERPROFILE\.ssh\it4409_actions"
+ssh-keygen -t ed25519 -C "github-actions-it4409" -f "$env:USERPROFILE\.ssh\it4409_actions_v2"
 ```
 
 Nhấn Enter hai lần để passphrase rỗng cho automation. Nếu file đã tồn tại, không ghi đè key cũ; dùng key đó hoặc chọn tên khác và sửa các lệnh tương ứng.
 
-Thêm public key vào VPS và thử đăng nhập bằng key:
+Chép file public key nguyên bản lên VPS (tránh lỗi mã hóa khi pipe qua PowerShell):
 
 ```powershell
-Get-Content "$env:USERPROFILE\.ssh\it4409_actions.pub" | ssh root@221.121.3.102 'umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys; chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys'
-ssh -o PasswordAuthentication=no -o IdentitiesOnly=yes -i "$env:USERPROFILE\.ssh\it4409_actions" root@221.121.3.102 "echo SSH_OK"
+scp "$env:USERPROFILE\.ssh\it4409_actions_v2.pub" root@221.121.3.102:/root/it4409_actions_v2.pub
+ssh root@221.121.3.102
 ```
+
+Trong phiên SSH trên VPS, kiểm tra file hợp lệ rồi thêm key:
+
+```bash
+ssh-keygen -lf /root/it4409_actions_v2.pub
+```
+
+Chỉ khi lệnh trên nhận diện đúng public key vừa tạo, chạy tiếp:
+
+```bash
+umask 077
+mkdir -p /root/.ssh
+printf '\n' >> /root/.ssh/authorized_keys
+tr -d '\r' < /root/it4409_actions_v2.pub >> /root/.ssh/authorized_keys
+printf '\n' >> /root/.ssh/authorized_keys
+chmod 700 /root/.ssh
+chmod 600 /root/.ssh/authorized_keys
+exit
+```
+
+Quay lại Windows, xác nhận không cần nhập mật khẩu hoặc passphrase:
+
+```powershell
+ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$env:USERPROFILE\.ssh\it4409_actions_v2" root@221.121.3.102 "echo SSH_OK"
+```
+
+Nếu key đã có passphrase, dùng `ssh-keygen -p -f "$env:USERPROFILE\.ssh\it4409_actions_v2"`, nhập passphrase cũ và để trống passphrase mới, rồi kiểm tra lại. Đây phải là key riêng cho CI/CD.
 
 Lấy host public key trong phiên SSH đang tin cậy trên VPS:
 
@@ -68,14 +95,18 @@ Giới hạn deployment branch là `main`. Thêm bốn environment secrets:
 | --- | --- |
 | VPS_HOST | 221.121.3.102 |
 | VPS_USER | root |
-| VPS_SSH_KEY | Toàn bộ private key it4409_actions, gồm BEGIN/END |
+| VPS_SSH_KEY | Toàn bộ private key it4409_actions_v2, gồm BEGIN/END |
 | VPS_KNOWN_HOSTS | Dòng IP + ssh-ed25519 + public key vừa lấy trên VPS |
 
 Copy private key vào clipboard rồi dán trực tiếp vào GitHub Secret:
 
 ```powershell
-Get-Content -Raw "$env:USERPROFILE\.ssh\it4409_actions" | Set-Clipboard
+$ciPrivateKeyText = (Get-Content -Raw "$env:USERPROFILE\.ssh\it4409_actions_v2").Replace("`r", "").TrimEnd() + "`n"
+Set-Clipboard -Value $ciPrivateKeyText
+Remove-Variable ciPrivateKeyText
 ```
+
+Lệnh chỉ copy vào clipboard. Dán ngay vào Value của `VPS_SSH_KEY`, không chạy lệnh copy khác trước khi dán. Chọn file không có đuôi `.pub`, gồm cả BEGIN/END và toàn bộ dòng ở giữa. Lỗi `error in libcrypto` khi deploy thường cần kiểm tra lại định dạng/nội dung secret này. Sau khi cập nhật secret, rerun sẽ dùng giá trị secret mới. Nếu có sửa file workflow, cần merge bản sửa vào main rồi dùng lần chạy mới; rerun một lần chạy cũ vẫn dùng mã workflow cũ.
 
 Không gửi private key vào chat hoặc commit nó. SSH key này có quyền root; chỉ cấp cho repository và người được phép deploy.
 Workflow dùng `GITHUB_TOKEN` tự động để push/pull GHCR; không cần PAT hay tài khoản Docker Hub. Token đi qua stdin SSH và Docker auth tạm trên VPS được xóa khi workflow kết thúc.
