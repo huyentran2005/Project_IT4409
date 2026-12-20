@@ -106,4 +106,6 @@
 .comment-input textarea { width: 100%; }
 .mention { padding: 0 3px; border-radius: 4px; background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .timesheet-load-more { margin: 14px auto; display: block; }
-.timesheet-project-filter { height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.timesheet-project-filter { width: 190px; max-width: 100%; }
+.timesheet-project-filter .select-dropdown__trigger { height: 38px; padding: 0 12px; gap: 12px; border-radius: 9px; }
+.timesheet-project-filter .select-dropdown__trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
