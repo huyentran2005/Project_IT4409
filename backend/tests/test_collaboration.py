@@ -3,7 +3,8 @@
 Chạy:  docker compose exec backend python -m unittest tests/test_collaboration.py -v
 """
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -120,8 +121,12 @@ class CollaborationApiTestCase(unittest.TestCase):
         self.assertEqual(self.client.get(url, headers=self._h("viewer")).status_code, 200)
         self.assertEqual(self.client.get(url, headers=self._h("outsider")).status_code, 403)
 
-    def test_my_timesheets_filters_and_summary(self):
-        today = date.today()
+    @patch("app.services.collaboration_service.datetime", wraps=datetime)
+    def test_my_timesheets_filters_and_summary(self, clock):
+        # CI may still be on Sunday in UTC while Vietnam is already on Monday.
+        instant = datetime(2026, 12, 20, 18, tzinfo=timezone.utc)
+        clock.now.side_effect = lambda tz=None: instant.astimezone(tz)
+        today = date(2026, 12, 21)
         for d, h, ot in ((today, 2, False), (today - timedelta(days=40), 3, False), (today, 1, True)):
             r = self.client.post(
                 f"/api/tasks/{self.task_id}/timesheets",
@@ -151,7 +156,32 @@ class CollaborationApiTestCase(unittest.TestCase):
 
         summary = self.client.get("/api/timesheets/summary", headers=self._h("member")).json()
         self.assertEqual(summary["todayMinutes"], 180)
+        self.assertEqual(summary["weekMinutes"], 180)
         self.assertEqual(summary["weekOvertimeMinutes"], 60)
+
+    @patch("app.services.collaboration_service.datetime", wraps=datetime)
+    def test_my_timesheet_summary_rolls_over_at_vietnam_midnight(self, clock):
+        for day, hours, overtime in (("2026-12-20", 2, False), ("2026-12-21", 1, True)):
+            response = self.client.post(
+                f"/api/tasks/{self.task_id}/timesheets",
+                json={"date": day, "hours": hours, "isOvertime": overtime},
+                headers=self._h("member"),
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+
+        for instant, expected_minutes, expected_overtime, expected_missing in (
+            (datetime(2026, 12, 20, 16, 59, 59, tzinfo=timezone.utc), 120, 0, 5),
+            (datetime(2026, 12, 20, 17, 0, tzinfo=timezone.utc), 60, 60, 0),
+        ):
+            with self.subTest(instant=instant):
+                clock.now.side_effect = lambda tz=None: instant.astimezone(tz)
+                response = self.client.get("/api/timesheets/summary", headers=self._h("member"))
+                self.assertEqual(response.status_code, 200, response.text)
+                summary = response.json()
+                self.assertEqual(summary["todayMinutes"], expected_minutes)
+                self.assertEqual(summary["weekMinutes"], expected_minutes)
+                self.assertEqual(summary["weekOvertimeMinutes"], expected_overtime)
+                self.assertEqual(summary["missingDays"], expected_missing)
 
     def test_delete_time_entry(self):
         entry = self.client.post(
