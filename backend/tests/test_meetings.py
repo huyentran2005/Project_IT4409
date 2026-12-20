@@ -117,3 +117,49 @@ class MeetingTests(TaskApiFixture):
             response = self.client.patch(self.url, headers=self.headers, json=payload)
             self.assertEqual(response.status_code, 422, response.text)
         self.assertEqual(self.meeting_logs(), [])
+
+    def test_metadata_edits_preserve_meeting_instants_and_seconds(self):
+        self.meeting.starts_at = datetime(2026, 12, 12, 9, 0, 37, tzinfo=timezone.utc)
+        self.meeting.ends_at = datetime(2026, 12, 12, 10, 0, 49, tzinfo=timezone.utc)
+        self.db.commit()
+        for payload in ({"title": "Updated"}, {"description": "Changed"}, {"description": ""}):
+            with self.subTest(payload=payload):
+                response = self.client.patch(self.url, headers=self.headers, json=payload)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["startTime"], "16:00")
+                self.assertEqual(response.json()["endTime"], "17:00")
+                self.db.refresh(self.meeting)
+                self.assertEqual(self.meeting.starts_at.replace(tzinfo=timezone.utc),
+                                 datetime(2026, 12, 12, 9, 0, 37, tzinfo=timezone.utc))
+                self.assertEqual(self.meeting.ends_at.replace(tzinfo=timezone.utc),
+                                 datetime(2026, 12, 12, 10, 0, 49, tzinfo=timezone.utc))
+
+    def test_repeated_schedule_edits_keep_project_timezone(self):
+        for payload, expected_start, expected_end in (
+            ({"startTime": "16:15"}, "16:15", "17:00"),
+            ({"endTime": "17:30"}, "16:15", "17:30"),
+            ({"date": "2026-12-13"}, "16:15", "17:30"),
+        ):
+            with self.subTest(payload=payload):
+                response = self.client.patch(self.url, headers=self.headers, json=payload)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["startTime"], expected_start)
+                self.assertEqual(response.json()["endTime"], expected_end)
+        self.db.refresh(self.meeting)
+        self.assertEqual(self.meeting.starts_at.replace(tzinfo=timezone.utc),
+                         datetime(2026, 12, 13, 9, 15, tzinfo=timezone.utc))
+        self.assertEqual(self.meeting.ends_at.replace(tzinfo=timezone.utc),
+                         datetime(2026, 12, 13, 10, 30, tzinfo=timezone.utc))
+
+    def test_create_meeting_returns_project_time_after_database_reload(self):
+        response = self.client.post(f"/api/projects/{self.project.id}/meetings", headers=self.headers, json={
+            "title": "Evening", "date": "2026-12-13", "startTime": "01:00", "endTime": "02:00",
+            "location": "Room B", "meetingUrl": "https://meet.example.com/evening",
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["date"], "2026-12-13")
+        self.assertEqual(response.json()["startTime"], "01:00")
+        self.assertEqual(response.json()["endTime"], "02:00")
+        created = self.db.get(Meeting, uuid.UUID(response.json()["id"]))
+        self.assertEqual(created.starts_at.replace(tzinfo=timezone.utc),
+                         datetime(2026, 12, 12, 18, tzinfo=timezone.utc))

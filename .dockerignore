@@ -1,0 +1,16 @@
+# Root context is used only by docker/backend.vps.Dockerfile.
+**
+!docker/
+!docker/backend.vps.Dockerfile
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!agent/
+!agent/**
+!docs/
+!docs/**
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*

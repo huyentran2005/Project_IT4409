@@ -100,7 +100,11 @@ def _log_activity(db: Session, access: ProjectAccess, entity_type: str, entity_i
 # --------------------------------------------------------------------------- Meetings
 def _meeting_out(m: Meeting, tz: str) -> MeetingOut:
     zone = ZoneInfo(tz)
-    start, end = m.starts_at.astimezone(zone), m.ends_at.astimezone(zone)
+    # SQLite drops tzinfo; stored timestamps still represent UTC. Never infer
+    # their timezone from the API host's local clock.
+    start = m.starts_at if m.starts_at.tzinfo else m.starts_at.replace(tzinfo=timezone.utc)
+    end = m.ends_at if m.ends_at.tzinfo else m.ends_at.replace(tzinfo=timezone.utc)
+    start, end = start.astimezone(zone), end.astimezone(zone)
     return MeetingOut(
         id=str(m.id), projectId=str(m.project_id), title=m.title,
         date=start.date().isoformat(), startTime=start.strftime("%H:%M"), endTime=end.strftime("%H:%M"),
@@ -129,8 +133,8 @@ def create_meeting(
         title=body.title,
         description=body.description,
         location=body.location,
-        starts_at=datetime.combine(body.date, body.startTime, tzinfo=zone),
-        ends_at=datetime.combine(body.date, body.endTime, tzinfo=zone),
+        starts_at=datetime.combine(body.date, body.startTime, tzinfo=zone).astimezone(timezone.utc),
+        ends_at=datetime.combine(body.date, body.endTime, tzinfo=zone).astimezone(timezone.utc),
         meeting_url=body.meetingUrl,
     )
     db.add(meeting)
@@ -227,8 +231,14 @@ def update_meeting(
     meeting.location = merged["location"]
     meeting.meeting_url = merged["meetingUrl"]
     meeting.description = merged["description"] or None
-    meeting.starts_at = datetime.combine(day, dt_time.fromisoformat(merged["startTime"]), tzinfo=zone)
-    meeting.ends_at = datetime.combine(day, dt_time.fromisoformat(merged["endTime"]), tzinfo=zone)
+    if "meetingDate" in changes or "meetingStart" in changes:
+        meeting.starts_at = datetime.combine(
+            day, dt_time.fromisoformat(merged["startTime"]), tzinfo=zone,
+        ).astimezone(timezone.utc)
+    if "meetingDate" in changes or "meetingEnd" in changes:
+        meeting.ends_at = datetime.combine(
+            day, dt_time.fromisoformat(merged["endTime"]), tzinfo=zone,
+        ).astimezone(timezone.utc)
 
     _log_activity(db, access, "meeting", meeting.id, "updated", f"đã cập nhật meeting · {meeting.title}", changes)
     events = []
