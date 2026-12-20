@@ -56,6 +56,7 @@ const formatQuotaPercent = (quota: ProjectChatQuota) => {
 
 export function ProjectChatWidget({ projectId, projectName, settingsVersion, onToolChanged, onOpenTask }: ProjectChatWidgetProps) {
   const [open, setOpen] = useState(false)
+  const chatRef = useRef<HTMLDivElement>(null)
   const [documentMode, setDocumentMode] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [sessions, setSessions] = useState<ProjectChatSessionSummary[]>([])
@@ -77,6 +78,22 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
   const quota = quotaResult?.version === settingsVersion ? quotaResult.value : null
   const tools = useProjectChatTools(projectId, onToolChanged)
   const busy = tools.busy || sending
+
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !chatRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside, true)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside, true)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
 
   useEffect(() => {
     selectedSessionIdRef.current = sessionId
@@ -275,7 +292,7 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
   }
 
   return (
-    <div className="project-chat">
+    <div className="project-chat" ref={chatRef}>
       {open && (
         <section className="project-chat__panel" aria-label={t("Trợ lý dự án")}>
           <header className="project-chat__header">
@@ -387,6 +404,7 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
       <button
         type="button"
         className={`project-chat__launcher ${open ? 'is-open' : ''}`}
+        aria-expanded={open}
         aria-label={open ? t("Đóng chatbot dự án") : t("Mở chatbot dự án")}
         onClick={() => setOpen((value) => !value)}
       >

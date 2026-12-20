@@ -19,7 +19,7 @@ type InvitationResult =
 async function accountPrompt(token: string, mismatchMessage?: string): Promise<InvitationResult> {
   try {
     const { registrationRequired } = await projectApi.getInvitationAccountStatus(token)
-    return { kind: 'account', registrationRequired, message: registrationRequired ? undefined : mismatchMessage }
+    return { kind: 'account', registrationRequired, message: mismatchMessage }
   } catch (error) {
     if (error instanceof ApiError && [404, 409, 410].includes(error.status)) {
       return { kind: 'error', message: error.message }
@@ -47,7 +47,15 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
     const load = async () => {
       if (!authenticated) {
         const prompt = await accountPrompt(token)
-        if (active) setResult(prompt)
+        if (!active) return
+        setResult(prompt)
+        if (prompt.kind === 'account') {
+          try {
+            await onChooseAuth(prompt.registrationRequired ? 'register' : 'login')
+          } catch {
+            if (active) setAccountError(t('Không thể mở trang đăng nhập. Vui lòng thử lại.'))
+          }
+        }
         return
       }
       try {
@@ -66,7 +74,7 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
     }
     void load().finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [authenticated, token])
+  }, [authenticated, token, onChooseAuth])
 
   const chooseAuth = async (mode: AuthMode) => {
     setChoosingAuth(mode)

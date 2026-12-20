@@ -1,5 +1,5 @@
 import { t } from '../../utils/i18n'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { getStoredUser } from '../../utils/session'
@@ -34,10 +34,26 @@ const highlightMatch = (value: string, query: string) => {
 
 export function TopBar({ notificationVersion, projectName, showProjectActions = true, onOpenProjects, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onSettings, onLogout, onOpenNotification }: TopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
   const [searchFocused, setSearchFocused] = useState(false)
   const [debouncedQuery, setDebouncedQuery] = useState(query)
   const [activeResult, setActiveResult] = useState(0)
   const displayUser = getStoredUser()
+  useEffect(() => {
+    if (!accountOpen) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) setAccountOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside, true)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside, true)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountOpen])
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query), 400)
     return () => window.clearTimeout(timer)
@@ -92,7 +108,7 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
         <button className="icon-button" onClick={onToggleTheme} aria-label={t("Đổi giao diện")}><Icon name="sun" /></button>
         <NotificationMenu version={notificationVersion} key={displayUser.id} onOpenTask={onOpenNotification} />
         {showProjectActions && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />{t("Tạo công việc")}</button>}
-        <div className="account-menu"><button className="account-trigger" onClick={() => setAccountOpen((value) => !value)}><Avatar user={displayUser} size={34} /><span>{displayUser.name}</span><Icon name="chevron" size={14} /></button>{accountOpen && <div className="account-popover">
+        <div className="account-menu" ref={accountMenuRef}><button className="account-trigger" aria-expanded={accountOpen} onClick={() => setAccountOpen((value) => !value)}><Avatar user={displayUser} size={34} /><span>{displayUser.name}</span><Icon name="chevron" size={14} /></button>{accountOpen && <div className="account-popover">
           <header><Avatar user={displayUser} size={45} /><div><strong>{displayUser.name}</strong><small>{displayUser.email}</small><i>{t("THÀNH VIÊN")}</i></div></header>
           <nav><button onClick={() => { setAccountOpen(false); onProfile() }}><Icon name="user" size={18} />{t("Hồ sơ cá nhân")}<Icon name="chevron" size={14} /></button><button onClick={() => { setAccountOpen(false); onSettings() }}><Icon name="settings" size={18} />{t("Cài đặt")}<Icon name="chevron" size={14} /></button><button className="account-logout" onClick={onLogout}><Icon name="logout" size={18} />{t("Đăng xuất")}</button></nav>
         </div>}</div>

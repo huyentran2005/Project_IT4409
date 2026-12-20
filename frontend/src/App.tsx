@@ -30,6 +30,8 @@ import { getTaskAssignees, type Task, type TaskPropertiesUpdate, type TaskStatus
 
 function App() {
   const [isAuthCallback] = useState(() => window.location.pathname === '/auth/callback')
+  const [callbackInvitation] = useState(() => window.location.pathname === '/auth/callback'
+    ? localStorage.getItem('taskflow-pending-invitation') : null)
   const [authenticated, setAuthenticated] = useState(false)
   const [restoringSession, setRestoringSession] = useState(true)
   const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
@@ -168,19 +170,15 @@ function App() {
     const error = params.get('error')
     // Scrub obsolete callback URLs without reading or accepting their credentials.
     if (isAuthCallback || params.has('token') || params.has('refresh_token') || error) {
-      window.history.replaceState({}, '', '/')
+      window.history.replaceState({}, '', callbackInvitation ? `/invitations/${encodeURIComponent(callbackInvitation)}` : '/')
     }
+    if (isAuthCallback) localStorage.removeItem('taskflow-pending-invitation')
     if (error) alert(t("Đăng nhập thất bại: {0}", error))
 
     authApi.restoreSession()
       .then((response) => {
         if (!active) return
         localStorage.setItem('taskflow-current-user', JSON.stringify(response.user))
-        const pendingInvitation = localStorage.getItem('taskflow-pending-invitation')
-        if (isAuthCallback && pendingInvitation) {
-          localStorage.removeItem('taskflow-pending-invitation')
-          window.history.replaceState({}, '', `/invitations/${encodeURIComponent(pendingInvitation)}`)
-        }
         setAuthenticated(true)
       })
       .catch(() => {
@@ -191,7 +189,7 @@ function App() {
       })
       .finally(() => { if (active) setRestoringSession(false) })
     return () => { active = false }
-  }, [isAuthCallback])
+  }, [isAuthCallback, callbackInvitation])
 
   const authenticateWithSso = (provider: SsoProvider) => {
     if (invitationToken) {
@@ -201,14 +199,14 @@ function App() {
   }
 
 
-  const endSession = async () => {
+  const endSession = useCallback(async () => {
     await authApi.logout()
     setAccessToken(null)
     saveChatbotKey('')
     setSettingsOpen(false)
     localStorage.removeItem('taskflow-current-user')
     setAuthenticated(false)
-  }
+  }, [])
 
   const logout = async () => {
     try {
@@ -218,10 +216,10 @@ function App() {
     }
   }
 
-  const chooseInvitationAuth = async (mode: AuthMode) => {
+  const chooseInvitationAuth = useCallback(async (mode: AuthMode) => {
     if (authenticated) await endSession()
     setInvitationAuthMode(mode)
-  }
+  }, [authenticated, endSession])
 
   const saveSelectedTask = async (save: () => Promise<Task>) => {
     try {
@@ -384,7 +382,7 @@ function App() {
   )
   if (!authenticated) return (
     <AuthPage initialMode={invitationAuthMode ?? 'login'} onAuthenticate={authenticate} onSso={authenticateWithSso}
-      onBackToInvitation={invitationToken ? () => setInvitationAuthMode(null) : undefined} />
+      fromInvitation={Boolean(invitationToken)} />
   )
 
   return (
