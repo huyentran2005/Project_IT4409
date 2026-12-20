@@ -8,7 +8,7 @@
 .brand__mark { width: 28px; height: 28px; padding: 5px; border-radius: 8px; background: linear-gradient(145deg,#7778ff,#5254d5); display: flex; align-items: flex-end; gap: 2px; transform: rotate(-2deg); }
 .brand__mark span { width: 4px; border-radius: 3px; background: #fff; transform: skew(-10deg); }
 .brand__mark span:nth-child(1) { height: 8px; opacity: .72; }.brand__mark span:nth-child(2) { height: 16px; }.brand__mark span:nth-child(3) { height: 12px; opacity: .86; }
-.sidebar__nav { padding: 16px 12px; flex: 1; overflow-y: auto; }.nav-group { padding-bottom: 19px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.sidebar__nav { padding: 16px 12px; flex: 1; overflow-y: auto; }.nav-group { padding-bottom: 19px; }
 .nav-item,.project-link { width: 100%; height: 42px; padding: 0 12px; background: transparent; color: inherit; border-radius: 8px; display: flex; align-items: center; gap: 12px; text-align: left; }
 .nav-item span:nth-child(2),.project-link span:nth-child(2) { flex: 1; }.nav-item:hover,.project-link:hover { color: #fff; background: rgba(255,255,255,.05); }.nav-item--active { color: #fff; background: rgba(100,102,237,.2); }.nav-item--active svg { color: #9c9dff; }
 .nav-item__badge { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 11px; display: grid; place-items: center; }
