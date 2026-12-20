@@ -108,3 +108,10 @@ uploads/
 
 # CodeGraph index
 .codegraph/
+
+# VPS deployment state and database backups
+.images*.env
+.schema.sha256
+compose.previous.yaml
+backups/
+.deploy.lock
