@@ -1,9 +1,11 @@
 # Thông báo trong ứng dụng
 
 Chuông trên thanh đầu trang tải thông báo của tài khoản đăng nhập, hiển thị số chưa đọc,
-phân trang 20 thông báo/trang, mở công việc và đánh dấu đã đọc. Có nút làm mới và
-đọc tất cả. Tải lại mỗi 30 giây khi trang hiển thị, khi quay lại cửa sổ và khi mở chuông.
-Đây là thông báo trong ứng dụng; chưa gửi email, push trình duyệt hay dùng WebSocket.
+phân trang 20 thông báo/trang, bấm vào thông báo chuyển thẳng tới công việc tương ứng và đánh dấu đã đọc.
+Có nút **Xóa hết thông báo** và **Đọc tất cả**. Thông báo được cập nhật tức thời qua WebSocket và tự động
+đồng bộ định kỳ 30 giây khi trang hiển thị, khi quay lại cửa sổ và khi mở chuông.
+Ngoài ra, hệ thống tự động quét định kỳ mỗi phút để gửi thông báo trên thanh chuông kèm email nhắc hạn
+trước 1 tiếng (từ 22:59 đối với hạn cuối ngày 23:59) cho các thành viên được giao công việc chưa hoàn thành (`Done`).
 
 ## Khi nào tạo thông báo?
 
@@ -29,6 +31,7 @@ Tất cả endpoint yêu cầu `Authorization: Bearer <token>`.
 | GET | `/api/notifications?limit=20&offset=0` | `{items, unreadCount, hasMore}`; mới nhất trước, `limit` 1–100 |
 | PATCH | `/api/notifications/{id}/read` | Thông báo với `readAt`; gọi lại không đổi thời điểm đọc đầu tiên |
 | PATCH | `/api/notifications/read-all` | 204; đánh dấu tất cả thông báo đang có quyền xem của tài khoản hiện tại |
+| DELETE | `/api/notifications` | 204; xóa toàn bộ thông báo của tài khoản hiện tại |
 | GET | `/api/tasks/{id}` | Task hiện tại, kiểm tra quyền `project.view`; phục vụ mở task từ thông báo |
 
 Thông báo gồm `id`, `projectId`, `taskId`, `taskKey`, `taskTitle`, `projectName`,

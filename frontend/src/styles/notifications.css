@@ -1,7 +1,9 @@
 .notification-button > .notification-count { width: auto; min-width: 17px; height: 17px; padding: 0 4px; top: 1px; right: 0; border-radius: 9px; color: white; font-size: 10px; line-height: 17px; font-weight: 700; }
 .notification-panel { width: min(390px, calc(100vw - 24px)); }
 .notification-tools, .notification-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
-.notification-tools button, .notification-pagination button { padding: 6px; background: var(--surface-subtle); color: var(--primary); border-radius: 6px; font-size: 12px; }
+.notification-tools button, .notification-pagination button { padding: 6px 10px; background: var(--surface-subtle); color: var(--primary); border-radius: 6px; font-size: 12px; }
+.notification-tools button.notification-clear { color: #dc2626; }
+.notification-refer { font-style: normal; font-weight: 600; color: var(--primary); }
 .notification-panel button:disabled { opacity: .5; cursor: default; }
 .notification-feedback { padding: 10px; font-size: 13px; color: var(--text); background: var(--surface-muted); }
 .notification-items { max-height: min(440px, 60vh); overflow-y: auto; }

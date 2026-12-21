@@ -55,7 +55,6 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
   useEffect(() => {
     if (!authenticated || !getAccessToken()) return
     let active = true
-    setLoading(true)
 
     projectApi.listProjects()
       .then((fetchedProjects) => {
@@ -258,13 +257,28 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
       .finally(() => refreshActiveBoard.current(board.project.id))
   }
 
-  const loadProject = async (nextProjectId: string) => {
+  const resetBoard = useCallback(() => {
+    boardCache.current = {}
+    setBoard(emptyBoard)
+    setProjects([])
+    setAllTasks([])
+    setNotificationVersion(0)
+    setLoading(true)
+  }, [])
+
+  const loadProject = useCallback(async (nextProjectId: string) => {
     const nextBoard = await taskApi.getBoard(nextProjectId)
-    boardCache.current[nextProjectId] = nextBoard
-    setBoard(nextBoard)
-    setProjects((current) => [...current.filter((item) => item.id !== nextProjectId), nextBoard.project])
-    return nextBoard
-  }
+    const columns = nextBoard.columns.length > 0
+      ? nextBoard.columns
+      : emptyBoard.columns.map((column) => ({ ...column, tasks: [] }))
+    const loadedBoard = { ...nextBoard, columns }
+    boardCache.current[loadedBoard.project.id] = loadedBoard
+    setBoard(loadedBoard)
+    setProjects((current) => [...current.filter((item) => item.id !== loadedBoard.project.id), loadedBoard.project])
+    const projectTasks = loadedBoard.columns.flatMap((column) => column.tasks)
+    setAllTasks((items) => [...items.filter((item) => item.projectId !== loadedBoard.project.id), ...projectTasks])
+    return loadedBoard
+  }, [])
 
   const selectProject = (nextProjectId: string) => {
     if (nextProjectId === board.project.id) return
@@ -402,5 +416,5 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
 
   const refreshProject = (projectId: string) => refreshActiveBoard.current(projectId)
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject }
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, refreshProject, resetBoard, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
 }

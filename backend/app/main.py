@@ -1,6 +1,12 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
+
 from app.core.config import settings
+from app.services.notification_service import run_deadline_reminder_check
 from app.api.account import router as account_router
 from app.api.activity_logs import router as activity_logs_router
 from app.api.member_evaluation import router as member_evaluation_router
@@ -20,7 +26,25 @@ from app.api.project_invitations import (
 )
 from app.api.project_permissions import router as project_permission_router
 
-app = FastAPI(title=settings.PROJECT_NAME)
+async def _deadline_reminder_loop() -> None:
+    await asyncio.sleep(5)
+    while True:
+        await run_in_threadpool(run_deadline_reminder_check)
+        await asyncio.sleep(60)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = asyncio.create_task(_deadline_reminder_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 
 # Cấu hình CORS để Frontend (React/Vite) có thể gọi API
 origins = [
