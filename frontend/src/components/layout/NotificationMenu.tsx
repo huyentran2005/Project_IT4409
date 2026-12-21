@@ -34,13 +34,11 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
     mounted.current = true
     void load()
     const refresh = () => { if (!document.hidden) void load() }
-    const timer = window.setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       mounted.current = false
       requestId.current += 1
-      window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
