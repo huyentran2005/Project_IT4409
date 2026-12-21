@@ -35,6 +35,14 @@ export const authApi = {
   register(payload: RegisterPayload) {
     return apiRequest<AuthResponse>('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) })
   },
+  /** Gửi email chứa liên kết đặt lại mật khẩu (luôn báo thành công với mọi email hợp lệ). */
+  forgotPassword(email: string) {
+    return apiRequest<{ status: string }>('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) })
+  },
+  /** Đặt mật khẩu mới bằng token trong liên kết email. */
+  resetPassword(token: string, password: string) {
+    return apiRequest<{ status: string }>('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) })
+  },
   getSsoUrl(provider: SsoProvider) {
     return `${import.meta.env.VITE_API_URL ?? 'http://localhost:8000'}/api/auth/sso/${provider}`
   },

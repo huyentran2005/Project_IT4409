@@ -36,6 +36,17 @@ class RegisterRequest(BaseModel):
         return v
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+    _norm_email = field_validator("email")(_normalize_email)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=2000)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class AuthResponse(BaseModel):
     accessToken: str
     user: UserSummary

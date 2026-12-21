@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT_SECONDS: int = 15
 
+    # Quên mật khẩu: thời hạn liên kết đặt lại (phút).
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    # Chỉ dùng khi phát triển: nếu SMTP chưa cấu hình, ghi liên kết đặt lại vào log backend
+    # thay vì báo lỗi. Tuyệt đối không bật trên môi trường thật.
+    PASSWORD_RESET_LOG_LINK: bool = False
+
 
 settings = Settings()
 

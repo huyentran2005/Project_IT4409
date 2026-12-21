@@ -56,6 +56,43 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
         return None
 
 
+def _password_fingerprint(password_hash: str | None) -> str:
+    """Dấu vết của mật khẩu hiện tại; đổi mật khẩu thì dấu vết đổi theo -> token cũ vô hiệu (dùng một lần)."""
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:32]
+
+
+def _reset_signing_key() -> str:
+    # Khóa riêng cho token đặt lại mật khẩu: access token không thể dùng thay và ngược lại.
+    return hashlib.sha256(f"{settings.JWT_SECRET_KEY}:password-reset".encode("utf-8")).hexdigest()
+
+
+def create_password_reset_token(user_id: Any, password_hash: str | None, expires_minutes: int | None = None) -> str:
+    minutes = expires_minutes if expires_minutes is not None else settings.PASSWORD_RESET_EXPIRE_MINUTES
+    payload = {
+        "sub": str(user_id),
+        "type": "password_reset",
+        "pwd": _password_fingerprint(password_hash),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes),
+    }
+    return jwt.encode(payload, _reset_signing_key(), algorithm="HS256")
+
+
+def decode_password_reset_token(token: str) -> dict[str, Any] | None:
+    """Trả về payload nếu token đúng chữ ký, còn hạn và đúng loại; ngược lại None."""
+    try:
+        payload = jwt.decode(token, _reset_signing_key(), algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "password_reset" or not payload.get("sub") or not payload.get("pwd"):
+        return None
+    return payload
+
+
+def password_reset_token_matches(payload: dict[str, Any], password_hash: str | None) -> bool:
+    """True nếu mật khẩu của người dùng chưa đổi kể từ lúc cấp token."""
+    return secrets.compare_digest(str(payload["pwd"]), _password_fingerprint(password_hash))
+
+
 def generate_refresh_token() -> tuple[str, str]:
     """Tạo refresh token ngẫu nhiên và mã hash SHA-256 để lưu trữ an toàn trong DB."""
     raw_token = secrets.token_urlsafe(64)

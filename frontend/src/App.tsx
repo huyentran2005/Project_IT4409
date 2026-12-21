@@ -107,6 +107,12 @@ function App() {
     setSearchResults([])
   }), [resetBoard])
 
+  // Liên kết email: /reset-password#token=...  (token nằm sau dấu # nên không gửi tới server/log).
+  const [resetToken, setResetToken] = useState<string | null>(() =>
+    window.location.pathname === '/reset-password' ? new URLSearchParams(window.location.hash.slice(1)).get('token') : null)
+  useEffect(() => {
+    if (window.location.pathname === '/reset-password') window.history.replaceState({}, '', '/')
+  }, [])
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
 
@@ -384,6 +390,7 @@ function App() {
   }
 
   if (restoringSession) return <div className="loading-state">Đang khôi phục phiên đăng nhập...</div>
+  if (resetToken) return <AuthPage resetToken={resetToken} onResetDone={() => setResetToken(null)} onAuthenticate={authenticate} onSso={authenticateWithSso} />
   if (invitationToken && (authenticated || !invitationAuthMode)) return (
     <InvitationPage key={`${invitationToken}:${authenticated}`} token={invitationToken}
       authenticated={authenticated} onChooseAuth={chooseInvitationAuth} />

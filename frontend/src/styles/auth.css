@@ -335,3 +335,7 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Quên mật khẩu: thông báo thành công */
+.auth-notice { margin: 0 0 14px; padding: 11px 13px; border: 1px solid #b7e4c7; border-radius: 10px; background: #effaf3; color: #1b6b3a; font-size: 14px; line-height: 1.5; }
+:root[data-theme="dark"] .auth-notice { background: #17301f; border-color: #2d5a3b; color: #9be3b2; }

@@ -1,4 +1,7 @@
 import ipaddress
+import threading
+import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -14,6 +17,9 @@ from app.core.security import (
 from app.models.user import User
 from app.models.oauth_account import OAuthAccount
 from app.models.auth_session import AuthSession
+from app.core.security import (
+    create_password_reset_token, decode_password_reset_token, password_reset_token_matches,
+)
 
 
 def sanitize_ip(ip: str | None) -> str | None:
@@ -341,3 +347,90 @@ def revoke_session(db: Session, refresh_token: str | None) -> None:
     if session:
         session.revoked_at = datetime.now(timezone.utc)
         db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Quên mật khẩu (token ký số, không cần thêm bảng): xem docs/password-auth-guide.md
+# ---------------------------------------------------------------------------
+_RESET_EMAIL_COOLDOWN_SECONDS = 60   # cùng một email chỉ được gửi lại sau 60 giây
+_RESET_IP_LIMIT = 5                  # tối đa 5 yêu cầu / IP
+_RESET_IP_WINDOW_SECONDS = 600       # trong 10 phút
+_reset_lock = threading.Lock()
+_reset_email_last: dict[str, float] = {}
+_reset_ip_hits: dict[str, list[float]] = {}
+
+
+def clear_password_reset_throttle() -> None:
+    """Xóa bộ nhớ giới hạn tần suất (dùng trong test)."""
+    with _reset_lock:
+        _reset_email_last.clear()
+        _reset_ip_hits.clear()
+
+
+def check_password_reset_rate(email: str, client_ip: str | None) -> str:
+    """
+    Giới hạn tần suất yêu cầu quên mật khẩu (bộ nhớ tiến trình, đủ cho một backend).
+
+    Trả về "ok" (được xử lý), "email_cooldown" (im lặng bỏ qua, vẫn trả 200 để không lộ email)
+    hoặc "ip_limited" (trả 429).
+    """
+    now = time.monotonic()
+    with _reset_lock:
+        hits = [t for t in _reset_ip_hits.get(client_ip or "", []) if now - t < _RESET_IP_WINDOW_SECONDS]
+        if len(hits) >= _RESET_IP_LIMIT:
+            _reset_ip_hits[client_ip or ""] = hits
+            return "ip_limited"
+        hits.append(now)
+        _reset_ip_hits[client_ip or ""] = hits
+        last = _reset_email_last.get(email)
+        if last is not None and now - last < _RESET_EMAIL_COOLDOWN_SECONDS:
+            return "email_cooldown"
+        _reset_email_last[email] = now
+        # Dọn các mục cũ để bộ nhớ không phình mãi.
+        if len(_reset_email_last) > 5000:
+            for key in [k for k, t in _reset_email_last.items() if now - t > _RESET_EMAIL_COOLDOWN_SECONDS]:
+                del _reset_email_last[key]
+        return "ok"
+
+
+def issue_password_reset(db: Session, *, email: str) -> tuple[User, str] | None:
+    """Trả về (user, token) nếu email thuộc tài khoản đang hoạt động; ngược lại None. Không ghi DB."""
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == email, User.deleted_at.is_(None))
+        .first()
+    )
+    if not user or not user.is_active:
+        return None
+    return user, create_password_reset_token(user.id, user.password_hash)
+
+
+def reset_password_with_token(db: Session, *, token: str, new_password: str) -> None:
+    """
+    Đặt mật khẩu mới bằng token hợp lệ, rồi thu hồi mọi phiên đăng nhập của người dùng.
+
+    Token chỉ dùng được một lần: sau khi đổi mật khẩu, dấu vết mật khẩu trong token không còn khớp.
+    """
+    invalid = AuthError("invalid_reset_token", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.")
+    payload = decode_password_reset_token(token)
+    if not payload:
+        raise invalid
+    try:
+        user_id = uuid.UUID(payload["sub"])
+    except (ValueError, TypeError):
+        raise invalid
+    user = (
+        db.query(User)
+        .filter(User.id == user_id, User.deleted_at.is_(None))
+        .with_for_update()
+        .first()
+    )
+    if not user or not user.is_active or not password_reset_token_matches(payload, user.password_hash):
+        raise invalid
+
+    now = datetime.now(timezone.utc)
+    user.password_hash = hash_password(new_password)
+    db.query(AuthSession).filter(
+        AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None)
+    ).update({AuthSession.revoked_at: now}, synchronize_session=False)
+    db.commit()
