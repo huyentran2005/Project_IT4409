@@ -100,17 +100,6 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
   }, [sessionId])
 
   useEffect(() => {
-    setSessions([])
-    setSessionId(null)
-    setMessages([])
-    setShowHistory(false)
-    setDocuments([])
-    setSelectedDocumentIds([])
-    setQuotaResult(null)
-    setRateLimited(false)
-  }, [projectId])
-
-  useEffect(() => {
     if (!open || !documentMode) return
     let cancelled = false
     projectApi.getDocuments(projectId)
@@ -133,7 +122,6 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
     let cancelled = false
     const revision = historyRevision.current
     const isCurrent = () => !cancelled && revision === historyRevision.current
-    setLoadingHistory(true)
     projectChatApi.listHistory(projectId)
       .then(async (items) => {
         if (!isCurrent()) return
@@ -406,7 +394,10 @@ export function ProjectChatWidget({ projectId, projectName, settingsVersion, onT
         className={`project-chat__launcher ${open ? 'is-open' : ''}`}
         aria-expanded={open}
         aria-label={open ? t("Đóng chatbot dự án") : t("Mở chatbot dự án")}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) setLoadingHistory(true)
+          setOpen((value) => !value)
+        }}
       >
         <Icon name={open ? 'close' : 'comment'} size={23} />
       </button>

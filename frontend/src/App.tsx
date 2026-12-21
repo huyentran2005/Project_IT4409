@@ -39,6 +39,9 @@ function App() {
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
+  if (selectedTaskDetails && selectedTaskDetails.id !== selectedTaskId) {
+    setSelectedTaskDetails(null)
+  }
   const selectedTaskFromBoard = selectedTaskId
     ? board.columns.flatMap((column) => column.tasks).find((task) => task.id === selectedTaskId)
       ?? allTasks.find((task) => task.id === selectedTaskId && task.projectId !== board.project.id)
@@ -119,12 +122,8 @@ function App() {
   }
 
   useEffect(() => {
-    if (!selectedTaskId) {
-      setSelectedTaskDetails(null)
-      return
-    }
+    if (!selectedTaskId) return
     let active = true
-    setSelectedTaskDetails(null)
     taskApi.getTask(selectedTaskId)
       .then((details) => { if (active) setSelectedTaskDetails(details) })
       .catch(() => undefined)
@@ -206,7 +205,7 @@ function App() {
     setSettingsOpen(false)
     localStorage.removeItem('taskflow-current-user')
     setAuthenticated(false)
-  }, [])
+  }, [setSettingsOpen])
 
   const logout = async () => {
     try {
