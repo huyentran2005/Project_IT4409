@@ -14,13 +14,14 @@ from app.schemas.task import (
     BoardDataResponse,
     CreateTaskRequest,
     MoveTaskRequest,
-    ProjectSummaryResponse,
     SetReviewerRequest,
     TaskResponse,
     UpdateTaskPropertiesRequest,
     task_to_response,
 )
+from app.schemas.project import ProjectSummary
 from app.schemas.user import user_to_summary
+from app.services.project_service import PROJECT_CLOSED, lock_project
 from app.services.auth_service import sanitize_ip
 from app.services.task_stats import load_task_stats
 from app.services.notification_service import notify_task
@@ -84,19 +85,12 @@ def check_task_manage_permission(
         - Project: Bản ghi dự án hợp lệ.
         - Raise TaskServiceError ('not_found', 'bad_request', 'forbidden') nếu không hợp lệ.
     """
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
+    project = lock_project(db, project_id)
     if not project:
         raise TaskServiceError("not_found", "Không tìm thấy dự án.")
 
     if project.is_archived:
-        raise TaskServiceError(
-            "bad_request",
-            "Dự án đã được lưu trữ, không thể tạo hoặc xóa công việc.",
-        )
+        raise TaskServiceError("bad_request", PROJECT_CLOSED)
 
     member = (
         db.query(ProjectMember)
@@ -262,8 +256,10 @@ def get_project_board(
     ]
 
     return BoardDataResponse(
-        project=ProjectSummaryResponse(
+        project=ProjectSummary(
             id=str(project.id),
+            isOwner=project.owner_id == current_user.id,
+            isArchived=project.is_archived,
             key=project.key.upper(),
             name=project.name,
             description=project.description,

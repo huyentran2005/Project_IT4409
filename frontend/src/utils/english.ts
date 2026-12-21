@@ -1,4 +1,13 @@
 export const english: Record<string, string> = {
+  "Đã đóng": "Closed",
+  "Đóng dự án": "Close project",
+  "Mở lại dự án": "Reopen project",
+  "Dự án đã đóng · Chỉ xem": "Project closed · Read only",
+  "Dự án đã đóng. Chỉ trưởng nhóm có thể mở lại dự án.": "Project closed. Only the project owner can reopen it.",
+  "Chỉ trưởng nhóm có thể đóng hoặc mở lại dự án.": "Only the project owner can close or reopen a project.",
+  "Mở lại dự án “{0}” để các thành viên tiếp tục làm việc?": "Reopen “{0}” so members can resume work?",
+  "Đóng dự án “{0}”? Mọi người, kể cả bạn, sẽ chỉ có thể xem cho đến khi bạn mở lại dự án.": "Close “{0}”? Everyone, including you, will have read-only access until you reopen it.",
+  "Không thể cập nhật trạng thái dự án.": "Could not update the project status.",
   "Hướng dẫn sử dụng": "User guide",
   "Chủ đề hướng dẫn": "Guide topics",
   "Bắt đầu với dự án": "Get started with projects",

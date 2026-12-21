@@ -24,7 +24,7 @@ interface LogTimeDrawerProps {
 /** Form "Thêm bản ghi timesheet": chọn dự án → chọn công việc (gõ để lọc, không phân biệt dấu/hoa thường) → ngày, giờ, OT, ghi chú. */
 export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId, onClose, onSubmit }: LogTimeDrawerProps) {
   const { width, startResize } = useDrawerResize(560)
-  const defaultTask = tasks.find((task) => task.id === defaultTaskId)
+  const defaultTask = tasks.find((task) => task.id === defaultTaskId && projects.some((project) => project.id === task.projectId))
   const [projectId, setProjectId] = useState(defaultTask?.projectId ?? (defaultProjectId && projects.some((item) => item.id === defaultProjectId) ? defaultProjectId : ''))
   const [taskId, setTaskId] = useState(defaultTask?.id ?? '')
   const [taskQuery, setTaskQuery] = useState(defaultTask ? `${defaultTask.key} · ${defaultTask.title}` : '')
@@ -44,7 +44,8 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
     return () => { document.body.style.overflow = previousOverflow }
   }, [])
 
-  const projectTasks = useMemo(() => tasks.filter((task) => task.projectId === projectId), [tasks, projectId])
+  const projectOpen = projects.some((project) => project.id === projectId)
+  const projectTasks = useMemo(() => projectOpen ? tasks.filter((task) => task.projectId === projectId) : [], [tasks, projectId, projectOpen])
   const selectedTask = projectTasks.find((task) => task.id === taskId)
   const matches = useMemo(() => {
     // Đã chọn xong thì hiện đủ danh sách; đang gõ thì lọc theo chữ nhập
@@ -78,7 +79,7 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
   }
 
   const hoursValue = Number(hours.replace(',', '.'))
-  const valid = Boolean(projectId && taskId && date && hours && hoursValue > 0 && hoursValue <= 24)
+  const valid = Boolean(selectedTask && date && hours && hoursValue > 0 && hoursValue <= 24)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -110,7 +111,7 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
             <div className="task-combobox" ref={combo}>
               <input
                 value={taskQuery}
-                disabled={!projectId}
+                disabled={!projectOpen}
                 placeholder={projectId ? t("Gõ để tìm công việc…") : t("Chọn dự án trước")}
                 onChange={(event) => { setTaskQuery(event.target.value); setTaskId(''); setListOpen(true); setHighlight(0) }}
                 onFocus={() => setListOpen(true)}

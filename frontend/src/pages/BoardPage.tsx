@@ -7,6 +7,7 @@ import { meetingApi } from '../services/meetingApi'
 import { projectApi } from '../services/projectApi'
 import { BoardColumn } from '../components/board/BoardColumn'
 import { CreateMeetingModal } from '../components/meetings/CreateMeetingModal'
+import { ProjectArchiveButton } from '../components/projects/ProjectArchiveButton'
 import { ProjectSettingsDrawer } from '../components/projects/ProjectSettingsDrawer'
 import { CalendarView } from '../components/views/CalendarView'
 import { ProgressView } from '../components/views/ProgressView'
@@ -26,6 +27,7 @@ interface BoardPageProps {
   onOpenTask: (task: Task) => void
   onMoveTask: (taskId: string, status: TaskStatus) => void
   onDeleteTask: (taskId: string) => void
+  onArchive: (projectId: string, isArchived: boolean) => Promise<void>
   onCreate: (status?: TaskStatus) => void
   onMembersChange: (members: UserSummary[]) => void
   onTasksChanged: (projectId: string) => void
@@ -38,7 +40,8 @@ const filters: { id: BoardFilter; label: string }[] = [
 
 type ProjectView = 'board' | 'list' | 'calendar' | 'progress' | 'activity' | 'evaluation'
 
-export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion, onTasksChanged }: BoardPageProps) {
+export function BoardPage({ board, onArchive, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion, onTasksChanged }: BoardPageProps) {
+  const readOnly = board.project.isArchived
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [meetingOpen, setMeetingOpen] = useState(false)
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null)
@@ -59,8 +62,8 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
     return () => { active = false }
   }, [board.project.id, meetingVersion])
   useEffect(() => {
-    projectApi.getDocuments(board.project.id).then(setDocuments).catch(() => setDocuments([]))
-  }, [board.project.id])
+    if (!readOnly) projectApi.getDocuments(board.project.id).then(setDocuments).catch(() => setDocuments([]))
+  }, [board.project.id, readOnly])
   useEffect(() => {
     if (!documents.some((document) => document.processingStatus === 'queued' || document.processingStatus === 'processing')) return
     const timer = window.setInterval(() => {
@@ -109,15 +112,18 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
           </div>
         </div>
         <div className="project-summary">
-          <div className="member-stack" onClick={() => setSettingsOpen(true)}>{board.project.members.slice(0, 4).map((member) => <Avatar user={member} size={32} key={member.id} />)}{board.project.members.length > 4 && <button>+{board.project.members.length - 4}</button>}</div>
-          <button className="secondary-button" onClick={() => setSettingsOpen(true)}><Icon name="users" size={16} />{t("Mời thành viên")}</button>
+          {readOnly ? <span className="project-closed" role="status"><Icon name="lock" size={15} />{t("Dự án đã đóng · Chỉ xem")}</span> : <>
+            <div className="member-stack" onClick={() => setSettingsOpen(true)}>{board.project.members.slice(0, 4).map((member) => <Avatar user={member} size={32} key={member.id} />)}{board.project.members.length > 4 && <button>+{board.project.members.length - 4}</button>}</div>
+            <button className="secondary-button" onClick={() => setSettingsOpen(true)}><Icon name="users" size={16} />{t("Mời thành viên")}</button>
+          </>}
+          <ProjectArchiveButton project={board.project} onChange={onArchive} />
           <div className="progress-ring" style={{ '--progress': `${board.project.progress * 3.6}deg` } as React.CSSProperties}><span>{board.project.progress}%</span></div>
         </div>
       </section>
 
       <section className="view-tabs">
-        <div className="view-tabs__main"><button className={activeView === 'board' ? 'active' : ''} onClick={() => setActiveView('board')}><Icon name="grid" size={17} />{t("Bảng")}</button><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')}><Icon name="list" size={17} />{t("Danh sách")}</button><button className={activeView === 'calendar' ? 'active' : ''} onClick={() => setActiveView('calendar')}><Icon name="calendar" size={17} />{t("Lịch")}</button><button className={activeView === 'progress' ? 'active' : ''} onClick={() => setActiveView('progress')}><Icon name="chart" size={17} />{t("Tiến độ")}</button><button className="meeting-tab" onClick={() => setMeetingOpen(true)}><Icon name="video" size={17} />{t("Tạo meeting")}</button><button className={activeView === 'activity' ? 'active' : ''} onClick={() => setActiveView('activity')}><Icon name="list" size={17} />{t("Nhật ký hệ thống")}</button><button className={activeView === 'evaluation' ? 'active' : ''} onClick={() => setActiveView('evaluation')}><Icon name="chart" size={17} />{t("Đánh giá")}</button></div>
-        <button className="project-settings-button" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={17} />{t("Cấu hình dự án")}</button>
+        <div className="view-tabs__main"><button className={activeView === 'board' ? 'active' : ''} onClick={() => setActiveView('board')}><Icon name="grid" size={17} />{t("Bảng")}</button><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')}><Icon name="list" size={17} />{t("Danh sách")}</button><button className={activeView === 'calendar' ? 'active' : ''} onClick={() => setActiveView('calendar')}><Icon name="calendar" size={17} />{t("Lịch")}</button><button className={activeView === 'progress' ? 'active' : ''} onClick={() => setActiveView('progress')}><Icon name="chart" size={17} />{t("Tiến độ")}</button>{!readOnly && <button className="meeting-tab" onClick={() => setMeetingOpen(true)}><Icon name="video" size={17} />{t("Tạo meeting")}</button>}<button className={activeView === 'activity' ? 'active' : ''} onClick={() => setActiveView('activity')}><Icon name="list" size={17} />{t("Nhật ký hệ thống")}</button><button className={activeView === 'evaluation' ? 'active' : ''} onClick={() => setActiveView('evaluation')}><Icon name="chart" size={17} />{t("Đánh giá")}</button></div>
+        {!readOnly && <button className="project-settings-button" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={17} />{t("Cấu hình dự án")}</button>}
       </section>
 
       {meetingNotice && <div className="meeting-notice"><Icon name="check" size={16} /><span>{meetingNotice}</span><button onClick={() => setMeetingNotice('')} aria-label={t("Đóng thông báo")}><Icon name="close" size={14} /></button></div>}
@@ -130,22 +136,24 @@ export function BoardPage({ board, columns, filter, onFilter, onOpenTask, onMove
       <div className={`project-view${['board', 'list', 'calendar'].includes(activeView) ? ' project-view--scroll' : ''}`}
         tabIndex={['board', 'list', 'calendar'].includes(activeView) ? 0 : undefined}
         role="region" aria-label={t('Nội dung dự án')}>
-      {activeView === 'board' ? <section className="board" aria-label={t("Bảng Kanban")}>{columns.map((column) => <BoardColumn column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
+      {activeView === 'board' ? <section className="board" aria-label={t("Bảng Kanban")}>{columns.map((column) => <BoardColumn readOnly={readOnly} column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
         : activeView === 'list' ? <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />
-          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} onEditMeeting={setEditingMeeting} />
+          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} onEditMeeting={readOnly ? undefined : setEditingMeeting} />
             : activeView === 'progress' ? <ProgressView columns={columns} tasks={visibleTasks} />
               : activeView === 'activity' ? <SystemLogView key={`activity-${board.project.id}`} projectId={board.project.id} />
                 : activeView === 'evaluation' ? <MemberEvaluationView key={`evaluation-${board.project.id}`} projectId={board.project.id} />
                   : null}
       </div>
-      {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
-      {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
-      {editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}
-      <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} settingsVersion={chatSettingsVersion}
-        onOpenTask={onOpenTask} onToolChanged={(kind) => {
-          if (kind === 'task') onTasksChanged(board.project.id)
-          else setMeetingVersion((version) => version + 1)
-        }} />
+      {!readOnly && <>
+        {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
+        {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
+        {editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}
+        <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} settingsVersion={chatSettingsVersion}
+          onOpenTask={onOpenTask} onToolChanged={(kind) => {
+            if (kind === 'task') onTasksChanged(board.project.id)
+            else setMeetingVersion((version) => version + 1)
+          }} />
+      </>}
     </main>
   )
 }

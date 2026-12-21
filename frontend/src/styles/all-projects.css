@@ -27,25 +27,34 @@
 .all-projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; }
 .all-projects-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; box-shadow: 0 1px 2px rgba(20, 28, 48, .04); }
 .all-projects-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); box-shadow: 0 10px 24px rgba(26, 32, 55, .08); }
-.all-projects-card:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 26%, transparent); outline-offset: 2px; }
+.all-projects-card { position: relative; }
+.all-projects-card__title::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.all-projects-card__title:focus-visible::after { outline: 3px solid color-mix(in srgb, var(--primary) 26%, transparent); outline-offset: 2px; }
+.all-projects-card__footer button { position: relative; }
 
 .all-projects-card__top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .all-projects-card__avatar { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; background: color-mix(in srgb, var(--project-accent, var(--primary)) 14%, var(--surface)); color: var(--project-accent, var(--primary)); font-size: 13px; font-weight: 800; letter-spacing: .02em; }
-.all-projects-card__title { flex: 1; min-width: 0; }
+.all-projects-card__title { flex: 1; min-width: 0; padding: 0; background: transparent; color: inherit; text-align: left; }
 .all-projects-card__title strong { display: block; overflow: hidden; font-size: 15.5px; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 
 .project-status-pill { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .project-status-pill--backlog { background: #edf1f7; color: #475569; }
 .project-status-pill--development { background: #fef3c7; color: #b45309; }
 .project-status-pill--done { background: #dcfce7; color: #15803d; }
+.project-status-pill--archived { background: var(--surface-muted); color: var(--muted); }
+.project-archive-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.project-archive-button:hover { background: var(--primary-soft); color: var(--primary); }
+.project-archive-button:disabled { opacity: .6; cursor: wait; }
+.project-closed { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .app--dark .project-status-pill--backlog { background: rgba(148, 163, 184, .16); color: #cbd5e1; }
 .app--dark .project-status-pill--development { background: rgba(245, 158, 11, .16); color: #fbbf24; }
 .app--dark .project-status-pill--done { background: rgba(34, 197, 94, .16); color: #4ade80; }
 
 .all-projects-card__desc { margin: 0; min-height: 38px; color: var(--muted); font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-.all-projects-card__footer { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.all-projects-card__footer-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
+.all-projects-card__footer { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.all-projects-card__footer-meta { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; flex: 1 1 auto; min-width: min-content; }
+.all-projects-card__footer:has(.project-archive-button) .all-projects-card__footer-meta { flex-basis: 100%; }
 .all-projects-card__meta-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .all-projects-card__meta-item svg { flex: 0 0 auto; color: var(--muted-2); }
 

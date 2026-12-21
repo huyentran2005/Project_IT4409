@@ -5,6 +5,7 @@ from typing import Literal
 from sqlalchemy.orm import object_session
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.models.task import Task, TaskComment, TimeEntry
+from app.schemas.project import ProjectSummary
 from app.schemas.user import UserSummary, user_to_summary
 from app.services.task_stats import TaskStats, load_task_stats
 
@@ -239,20 +240,8 @@ class BoardColumnResponse(BaseModel):
     tasks: list[TaskResponse] = Field(default_factory=list)
 
 
-class ProjectSummaryResponse(BaseModel):
-    id: str
-    key: str
-    name: str
-    description: str
-    color: str
-    progress: int = 0
-    totalTasks: int = 0
-    doneTasks: int = 0
-    members: list[UserSummary] = Field(default_factory=list)
-
-
 class BoardDataResponse(BaseModel):
-    project: ProjectSummaryResponse
+    project: ProjectSummary
     columns: list[BoardColumnResponse] = Field(default_factory=list)
 
 

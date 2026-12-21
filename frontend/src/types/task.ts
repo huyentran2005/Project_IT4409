@@ -138,6 +138,8 @@ export interface BoardColumn {
 
 export interface ProjectSummary {
   id: string
+  isOwner: boolean
+  isArchived: boolean
   key: string
   name: string
   description: string

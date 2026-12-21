@@ -101,7 +101,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
     <main className="dashboard-page timesheet-page">
       <header className="dashboard-heading">
         <div><h1>Timesheet</h1><p>{t("Nhật ký giờ làm việc của bạn trên tất cả dự án.")}</p></div>
-        <button className="primary-button" onClick={onAdd}><Icon name="plus" size={16} />{t("Thêm bản ghi mới")}</button>
+        <button className="primary-button" disabled={!projects.some((project) => !project.isArchived)} onClick={onAdd}><Icon name="plus" size={16} />{t("Thêm bản ghi mới")}</button>
       </header>
 
       <nav className="timesheet-tabs"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}>{t("Nhật ký")}</button><button className={tab === 'chart' ? 'active' : ''} onClick={() => setTab('chart')}>{t("Biểu đồ")}</button></nav>
@@ -133,7 +133,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
                 {entry.isOvertime && <em className="ot-badge">OT</em>}
                 <time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}</time>
                 <b>{formatHours(entry.minutes)}</b>
-                <button className="icon-button entry-delete" onClick={() => removeEntry(entry)} aria-label={t("Xóa bản ghi")}><Icon name="trash" size={15} /></button>
+                {projects.some((project) => project.id === entry.projectId && !project.isArchived) && <button className="icon-button entry-delete" onClick={() => removeEntry(entry)} aria-label={t("Xóa bản ghi")}><Icon name="trash" size={15} /></button>}
               </article>
             ))}
           </section>

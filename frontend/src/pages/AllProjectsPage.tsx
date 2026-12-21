@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { ProjectSummary, Task } from '../types/task'
 import { Icon } from '../components/ui/Icon'
+import { ProjectArchiveButton } from '../components/projects/ProjectArchiveButton'
 import { SelectDropdown } from '../components/ui/SelectDropdown'
 import { sortByRecentAccess } from '../utils/recentProjects'
 import { t } from '../utils/i18n'
 
-type ProjectStage = 'backlog' | 'development' | 'done'
+type ProjectStage = 'backlog' | 'development' | 'done' | 'archived'
 type StatusFilter = 'all' | ProjectStage
 
 const statusOptions: { value: StatusFilter; label: string }[] = [
@@ -13,12 +14,14 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: 'backlog', label: 'Backlog' },
   { value: 'development', label: 'Đang chạy' },
   { value: 'done', label: 'Hoàn thành' },
+  { value: 'archived', label: 'Đã đóng' },
 ]
 
 const groupMeta: { stage: ProjectStage; title: string; badge: string; icon: string }[] = [
   { stage: 'backlog', title: 'Backlog', badge: 'Backlog', icon: 'inbox' },
   { stage: 'development', title: 'Development', badge: 'Đang chạy', icon: 'play' },
   { stage: 'done', title: 'Hoàn thành', badge: 'Hoàn thành', icon: 'check' },
+  { stage: 'archived', title: 'Đã đóng', badge: 'Đã đóng', icon: 'lock' },
 ]
 
 interface ProjectCardData {
@@ -50,7 +53,9 @@ function buildCard(project: ProjectSummary, tasks: Task[]): ProjectCardData {
   const hasActive = projectTasks.some((task) => task.status === 'in-progress' || task.status === 'review')
 
   let stage: ProjectStage = 'backlog'
-  if (total > 0 && done >= total) {
+  if (project.isArchived) {
+    stage = 'archived'
+  } else if (total > 0 && done >= total) {
     stage = 'done'
   } else if (hasActive || (done > 0 && done < total)) {
     stage = 'development'
@@ -75,9 +80,10 @@ interface AllProjectsPageProps {
   onTogglePin: (projectId: string) => void
   onOpenProject: (projectId: string) => void
   onCreateProject: () => void
+  onArchive: (projectId: string, isArchived: boolean) => Promise<void>
 }
 
-export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedProjectIds, onTogglePin, onOpenProject, onCreateProject }: AllProjectsPageProps) {
+export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedProjectIds, onTogglePin, onOpenProject, onCreateProject, onArchive }: AllProjectsPageProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
@@ -187,19 +193,7 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedPr
                       : t("Chưa có lịch")
 
                   return (
-                    <div
-                      key={project.id}
-                      role="button"
-                      tabIndex={0}
-                      className="all-projects-card"
-                      onClick={() => onOpenProject(project.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault()
-                          onOpenProject(project.id)
-                        }
-                      }}
-                    >
+                    <article key={project.id} className="all-projects-card">
                       <div className="all-projects-card__top">
                         <span
                           className="all-projects-card__avatar"
@@ -210,9 +204,9 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedPr
                         >
                           {initials}
                         </span>
-                        <div className="all-projects-card__title">
+                        <button type="button" className="all-projects-card__title" onClick={() => onOpenProject(project.id)}>
                           <strong title={`${project.name} (${project.key})`}>{project.name}</strong>
-                        </div>
+                        </button>
                         <span className={`project-status-pill project-status-pill--${stage}`}>
                           <Icon name={group.icon} size={12} />
                           {t(group.badge)}
@@ -234,18 +228,19 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedPr
                             <span>{project.members.length} {t("thành viên")}</span>
                           </span>
                         </div>
+                        <ProjectArchiveButton project={project} onChange={onArchive} />
                         <button
                           type="button"
                           className={`all-projects-card__pin${isPinned ? ' is-pinned' : ''}`}
                           aria-label={isPinned ? t("Bỏ ghim dự án") : t("Ghim dự án")}
                           aria-pressed={isPinned}
                           title={isPinned ? t("Bỏ ghim khỏi thanh bên") : t("Ghim lên thanh bên")}
-                          onClick={(event) => { event.stopPropagation(); onTogglePin(project.id) }}
+                          onClick={() => onTogglePin(project.id)}
                         >
                           <Icon name="pin" size={15} />
                         </button>
                       </div>
-                    </div>
+                    </article>
                   )
                 })}
               </div>
