@@ -1,6 +1,7 @@
+import logging
 import secrets
 import urllib.parse
-from fastapi import APIRouter, Depends, Request, Response, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, HTTPException, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -25,20 +26,27 @@ from app.services.github_oauth import (
 )
 from app.schemas.auth import (
     AuthResponse,
+    ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
 )
+from app.services.email_service import EmailDeliveryError, send_password_reset_email, smtp_is_configured
 from app.services.auth_service import (
     AuthError,
+    check_password_reset_rate,
     handle_google_login,
     handle_github_login,
     login_with_password,
     refresh_session,
+    issue_password_reset,
     register_with_password,
+    reset_password_with_token,
     revoke_session,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 @router.get("/sso/google")
@@ -391,5 +399,74 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     """Revoke the browser refresh session and expire its HttpOnly cookie."""
     revoke_session(db, request.cookies.get(REFRESH_COOKIE))
+    clear_refresh_cookie(response)
+    return {"status": "ok"}
+
+
+def _send_reset_email(recipient: str, user_name: str, token: str) -> None:
+    """Chạy nền sau khi đã trả lời client: thời gian phản hồi không lộ email có tồn tại hay không."""
+    reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password#token={token}"
+    if not smtp_is_configured():
+        # Chỉ tới đây khi PASSWORD_RESET_LOG_LINK bật (môi trường phát triển).
+        logger.warning("DEV password reset link for %s: %s", recipient, reset_url)
+        return
+    try:
+        send_password_reset_email(
+            recipient=recipient, user_name=user_name, reset_url=reset_url,
+            expires_in_minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES,
+        )
+    except EmailDeliveryError:
+        logger.exception("Could not send password reset email")
+
+
+@router.post("/forgot-password", dependencies=[Depends(require_frontend_origin)])
+def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """
+    Yêu cầu liên kết đặt lại mật khẩu qua email.
+
+    Input: JSON {email}.
+    Output: 200 {"status": "ok"} với MỌI email hợp lệ (đúng hay không đều như nhau để không lộ tài khoản);
+            429 nếu một IP gửi quá nhiều yêu cầu; 503 nếu máy chủ chưa cấu hình gửi email.
+    Hiệu ứng: nếu email thuộc tài khoản đang hoạt động, gửi (chạy nền) email có liên kết
+    `{FRONTEND_URL}/reset-password#token=...`, hiệu lực PASSWORD_RESET_EXPIRE_MINUTES phút, dùng một lần.
+    """
+    if not smtp_is_configured() and not settings.PASSWORD_RESET_LOG_LINK:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.",
+        )
+    ip, _ = _client_meta(request)
+    verdict = check_password_reset_rate(body.email, ip)
+    if verdict == "ip_limited":
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ít phút.",
+        )
+    if verdict == "ok":
+        issued = issue_password_reset(db, email=body.email)
+        if issued:
+            user, token = issued
+            background.add_task(_send_reset_email, user.email, user.full_name, token)
+    return {"status": "ok"}
+
+
+@router.post("/reset-password", dependencies=[Depends(require_frontend_origin)])
+def reset_password(body: ResetPasswordRequest, response: Response, db: Session = Depends(get_db)):
+    """
+    Đặt mật khẩu mới bằng token trong email.
+
+    Input: JSON {token, password (>= 8 ký tự)}.
+    Output: 200 {"status": "ok"}; 400 nếu liên kết sai, hết hạn hoặc đã dùng; 422 nếu mật khẩu quá ngắn.
+    Hiệu ứng: đổi mật khẩu, thu hồi mọi phiên đăng nhập của tài khoản (phải đăng nhập lại).
+    """
+    try:
+        reset_password_with_token(db, token=body.token, new_password=body.password)
+    except AuthError as err:
+        _raise(err)
     clear_refresh_cookie(response)
     return {"status": "ok"}

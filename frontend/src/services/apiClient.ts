@@ -49,7 +49,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     credentials: 'include',
   })
 
-  if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'].includes(path)) {
+  if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout', '/api/auth/forgot-password', '/api/auth/reset-password'].includes(path)) {
     const currentToken = getAccessToken()
     const token = currentToken && currentToken !== accessToken
       ? currentToken

@@ -175,3 +175,58 @@ def send_task_deadline_email(
 
     _deliver_email(message, "Không thể gửi email nhắc hạn công việc")
 
+
+def send_password_reset_email(
+    *,
+    recipient: str,
+    user_name: str,
+    reset_url: str,
+    expires_in_minutes: int = 30,
+) -> None:
+    """Mục đích:
+        Gửi email chứa liên kết đặt lại mật khẩu.
+
+    Đầu vào:
+        recipient: Email người nhận. user_name: Tên hiển thị. reset_url: Liên kết đặt lại
+        (token nằm sau dấu #). expires_in_minutes: Thời hạn của liên kết.
+    Đầu ra:
+        None khi gửi thành công; phát sinh EmailDeliveryError nếu SMTP chưa cấu hình hoặc gửi lỗi.
+    """
+    if not smtp_is_configured():
+        raise EmailDeliveryError("SMTP chưa được cấu hình")
+
+    safe_name = html.escape(user_name)
+    safe_url = html.escape(reset_url, quote=True)
+
+    message = EmailMessage()
+    message["Subject"] = "Đặt lại mật khẩu TaskFlow"
+    message["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_FROM_EMAIL))
+    message["To"] = recipient
+    message.set_content(
+        f"Xin chào {user_name},\n\n"
+        "Chúng tôi nhận được yêu cầu đặt lại mật khẩu TaskFlow của bạn.\n"
+        f"Mở liên kết sau để đặt mật khẩu mới (hiệu lực {expires_in_minutes} phút, chỉ dùng một lần):\n"
+        f"{reset_url}\n\n"
+        "Nếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên."
+    )
+    message.add_alternative(
+        f"""
+        <!doctype html>
+        <html lang="vi">
+          <body style="font-family:Arial,sans-serif;color:#1f2937;line-height:1.6">
+            <div style="max-width:560px;margin:32px auto;padding:28px;border:1px solid #e5e7eb;border-radius:16px">
+              <h2 style="margin-top:0">Đặt lại mật khẩu</h2>
+              <p>Xin chào <strong>{safe_name}</strong>, chúng tôi nhận được yêu cầu đặt lại mật khẩu TaskFlow của bạn.</p>
+              <p style="margin:28px 0">
+                <a href="{safe_url}" style="display:inline-block;padding:12px 20px;color:#fff;background:#5b5ce2;text-decoration:none;border-radius:8px">
+                  Đặt mật khẩu mới
+                </a>
+              </p>
+              <p style="font-size:13px;color:#6b7280">Liên kết có hiệu lực {expires_in_minutes} phút và chỉ dùng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.</p>
+            </div>
+          </body>
+        </html>
+        """,
+        subtype="html",
+    )
+    _deliver_email(message, "Không thể gửi email đặt lại mật khẩu")
