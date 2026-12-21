@@ -1,16 +1,43 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.models.project_member import ProjectMember
 from app.models.user import User
-from app.schemas.project import CreateProjectRequest, ProjectSummary
+from app.schemas.project import CreateProjectRequest, ProjectArchiveState, ProjectSummary
+from app.services.realtime import commit_events
 from app.services.project_service import (
     ProjectKeyExists,
     create_project,
     list_user_projects,
+    lock_project,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+@router.patch("/{project_id}/archive", response_model=ProjectArchiveState)
+def set_project_archive(
+    project_id: uuid.UUID,
+    payload: ProjectArchiveState,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = lock_project(db, project_id, exclusive=True)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy dự án.")
+    if project.owner_id != current_user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ trưởng nhóm có thể đóng hoặc mở lại dự án.")
+
+    if project.is_archived != payload.isArchived:
+        # Keep deleted_at NULL so the project remains visible and its key stays reserved.
+        project.is_archived = payload.isArchived
+        event = {"type": "project.archive", "projectId": str(project_id), "isArchived": payload.isArchived}
+        members = db.query(ProjectMember.user_id).filter(ProjectMember.project_id == project_id)
+        commit_events(db, *((f"taskflow:inbox:{uid}", event) for (uid,) in members))
+    return payload
 
 
 @router.get("", response_model=list[ProjectSummary])

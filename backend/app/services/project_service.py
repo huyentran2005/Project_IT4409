@@ -1,4 +1,4 @@
-"""Tạo dự án: dùng SQL thuần (text) để không phụ thuộc/đụng model Project của nhánh phân quyền."""
+import uuid
 from sqlalchemy import bindparam, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +32,18 @@ DEFAULT_STATUSES = [
 
 class ProjectKeyExists(Exception):
     pass
+
+
+PROJECT_CLOSED = "Dự án đã đóng. Chỉ trưởng nhóm có thể mở lại dự án."
+
+
+def lock_project(db: Session, project_id: uuid.UUID, *, exclusive: bool = False) -> Project | None:
+    # FOR KEY SHARE allows concurrent writes, including task_sequence updates,
+    # but waits for the FOR UPDATE lock used to close or reopen the project.
+    query = db.query(Project).filter(Project.id == project_id, Project.deleted_at.is_(None))
+    return query.populate_existing().with_for_update(
+        read=not exclusive, key_share=not exclusive
+    ).first()
 
 
 def list_user_projects(db: Session, user: User) -> list[ProjectSummary]:
@@ -86,6 +98,8 @@ def list_user_projects(db: Session, user: User) -> list[ProjectSummary]:
         results.append(
             ProjectSummary(
                 id=str(project.id),
+                isArchived=project.is_archived,
+                isOwner=project.owner_id == user.id,
                 key=project.key.upper(),
                 name=project.name,
                 description=project.description,
@@ -155,6 +169,7 @@ def create_project(db: Session, owner: User, data: CreateProjectRequest) -> Proj
         raise ProjectKeyExists()
 
     return ProjectSummary(
+        isArchived=False, isOwner=True,
         id=str(project_id), key=data.key, name=data.name, description=data.description,
         color=data.color, progress=0, members=[user_to_summary(owner)],
     )

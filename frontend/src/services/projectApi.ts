@@ -6,6 +6,11 @@ export const projectApi = {
   listProjects() {
     return apiRequest<ProjectSummary[]>('/api/projects')
   },
+  setArchived(projectId: string, isArchived: boolean) {
+    return apiRequest<{ isArchived: boolean }>(`/api/projects/${projectId}/archive`, {
+      method: 'PATCH', body: JSON.stringify({ isArchived }),
+    })
+  },
   createProject(payload: CreateProjectInput) {
     return apiRequest<ProjectSummary>('/api/projects', {
       method: 'POST', body: JSON.stringify(payload),

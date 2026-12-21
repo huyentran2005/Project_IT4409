@@ -1,13 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.services.notification_service import run_deadline_reminder_check
 from app.api.account import router as account_router
+from app.api.deps import guard_project_writes
 from app.api.activity_logs import router as activity_logs_router
 from app.api.member_evaluation import router as member_evaluation_router
 from app.api.projects import router as projects_router
@@ -69,17 +70,17 @@ app.include_router(activity_logs_router, prefix="/api")
 app.include_router(member_evaluation_router, prefix="/api")
 app.include_router(projects_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
-app.include_router(project_permission_router, prefix="/api")
-app.include_router(project_invitation_router, prefix="/api")
+for project_router in (
+    project_permission_router, project_invitation_router, project_content_router, project_chatbot_router,
+):
+    app.include_router(project_router, prefix="/api", dependencies=[Depends(guard_project_writes)])
 app.include_router(invitation_router, prefix="/api")
-app.include_router(project_content_router, prefix="/api")
 app.include_router(collaboration_router, prefix="/api")
 app.include_router(task_actions_router, prefix="/api")
 app.include_router(tasks_router, prefix="/api")
 app.include_router(notifications_router, prefix="/api")
 app.include_router(realtime_router, prefix="/api")
 app.include_router(chatbot_router, prefix="/api")
-app.include_router(project_chatbot_router, prefix="/api")
 
 
 @app.get("/health")

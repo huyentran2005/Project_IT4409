@@ -41,8 +41,13 @@ class CreateProjectRequest(BaseModel):
         return v
 
 
-class ProjectSummary(BaseModel):
+class ProjectArchiveState(BaseModel):
+    isArchived: bool
+
+
+class ProjectSummary(ProjectArchiveState):
     id: str
+    isOwner: bool
     key: str
     name: str
     description: str

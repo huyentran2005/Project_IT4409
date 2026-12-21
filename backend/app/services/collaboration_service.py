@@ -30,6 +30,7 @@ from app.services.notification_service import notify_mentions, notify_task
 from app.services.task_stats import minutes_expr
 from app.services.realtime import commit_events, project_event
 from app.services.task_service import TaskServiceError, check_task_manage_permission
+from app.services.project_service import PROJECT_CLOSED, lock_project
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DEFAULT_START_HOUR = 8  # form "ngày + số giờ" quy ước bắt đầu lúc 08:00
@@ -61,9 +62,9 @@ def _get_task(db: Session, task_id: uuid.UUID) -> Task:
     return task
 
 
-def _ensure_member(db: Session, project_id: uuid.UUID, user: User) -> Project:
-    project = db.query(Project).filter(Project.id == project_id, Project.deleted_at.is_(None)).first()
-    if not project:
+def _ensure_member(db: Session, project_id: uuid.UUID, user: User, *, write: bool = False) -> Project:
+    project = lock_project(db, project_id) if write else db.get(Project, project_id)
+    if not project or project.deleted_at is not None:
         raise TaskServiceError("not_found", "Không tìm thấy dự án.")
     member = (
         db.query(ProjectMember)
@@ -72,6 +73,8 @@ def _ensure_member(db: Session, project_id: uuid.UUID, user: User) -> Project:
     )
     if not member:
         raise TaskServiceError("forbidden", "Bạn không phải là thành viên của dự án này.")
+    if write and project.is_archived:
+        raise TaskServiceError("bad_request", PROJECT_CLOSED)
     return project
 
 
@@ -216,7 +219,7 @@ def delete_time_entry(db: Session, *, entry_id: uuid.UUID, user: User, client_ip
     entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
     if not entry:
         raise TaskServiceError("not_found", "Không tìm thấy bản ghi timesheet.")
-    project = _ensure_member(db, entry.project_id, user)
+    project = _ensure_member(db, entry.project_id, user, write=True)
     if entry.user_id != user.id and project.owner_id != user.id:
         raise TaskServiceError("forbidden", "Chỉ người ghi hoặc chủ dự án mới được xóa bản ghi này.")
     minutes = _minutes(entry)
@@ -337,9 +340,7 @@ def list_comments(
 
 def create_comment(db: Session, *, task_id: uuid.UUID, user: User, payload: CommentCreate) -> TaskCommentSchema:
     task = _get_task(db, task_id)
-    project = _ensure_member(db, task.project_id, user)
-    if project.is_archived:
-        raise TaskServiceError("bad_request", "Dự án đã được lưu trữ, không thể bình luận.")
+    project = _ensure_member(db, task.project_id, user, write=True)
     if payload.parentId:
         parent = (
             db.query(Comment)
@@ -380,7 +381,7 @@ def delete_comment(db: Session, *, comment_id: uuid.UUID, user: User) -> None:
     if not comment:
         raise TaskServiceError("not_found", "Không tìm thấy bình luận.")
     task = _get_task(db, comment.task_id)
-    project = _ensure_member(db, task.project_id, user)
+    project = _ensure_member(db, task.project_id, user, write=True)
     if comment.author_id != user.id and project.owner_id != user.id:
         raise TaskServiceError("forbidden", "Chỉ tác giả hoặc chủ dự án mới được xóa bình luận.")
     comment.deleted_at = datetime.now(timezone.utc)

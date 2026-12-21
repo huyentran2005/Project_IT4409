@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_project_permission
+from app.api.deps import get_current_user, require_open_project, require_project_permission
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.project_invitation import ProjectInvitation
@@ -17,6 +17,7 @@ from app.models.project_member import ProjectMember
 from app.models.project import Project
 from app.models.project_role import ProjectRole
 from app.models.user import User
+from app.services.project_service import PROJECT_CLOSED
 from app.schemas.project_member import (
     AcceptInvitationResponse,
     InvitationAccountStatus,
@@ -298,6 +299,7 @@ def get_invitation_account_status(
     invitation = (
         db.query(
             ProjectInvitation.email,
+            Project.is_archived,
             ProjectInvitation.accepted_at,
             (ProjectInvitation.expires_at <= datetime.now(timezone.utc)).label("expired"),
         )
@@ -311,6 +313,8 @@ def get_invitation_account_status(
         raise HTTPException(status.HTTP_409_CONFLICT, "Lời mời đã được sử dụng")
     if invitation.expired:
         raise HTTPException(status.HTTP_410_GONE, "Lời mời đã hết hạn")
+    if invitation.is_archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, PROJECT_CLOSED)
 
     existing_user = (
         db.query(User.id)
@@ -356,6 +360,11 @@ def get_invitation_detail(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Lời mời không dành cho tài khoản này",
         )
+
+    if invitation.project.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy dự án.")
+    if invitation.project.is_archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, PROJECT_CLOSED)
 
     return InvitationDetailResponse(
         projectId=str(invitation.project_id),
@@ -404,6 +413,7 @@ def accept_invitation(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lời mời không tồn tại",
         )
+    require_open_project(db, invitation.project_id)
     if invitation.accepted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -491,6 +501,7 @@ def reject_invitation(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lời mời không tồn tại hoặc đã bị từ chối",
         )
+    require_open_project(db, invitation.project_id)
     if invitation.accepted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

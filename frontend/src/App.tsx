@@ -35,7 +35,7 @@ function App() {
   const [authenticated, setAuthenticated] = useState(false)
   const [restoringSession, setRestoringSession] = useState(true)
   const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject } = useBoard('p-01', authenticated)
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject, resetBoard } = useBoard('p-01', authenticated)
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
@@ -55,6 +55,13 @@ function App() {
   const [creatingStatus, setCreatingStatus] = useState<TaskStatus>('backlog')
   const [creatingProject, setCreatingProject] = useState(false)
   const [loggingTime, setLoggingTime] = useState(false)
+  const taskProject = selectedTask?.projectId && selectedTask.projectId !== board.project.id
+    ? projects.find((item) => item.id === selectedTask.projectId)
+    : board.project
+  const writableProjects = projects.filter((project) => !project.isArchived)
+  if (board.project.isArchived && creating) setCreating(false)
+  if (taskProject?.isArchived && pendingTaskMove) setPendingTaskMove(null)
+  if (deletingTask && !writableProjects.some((project) => project.id === deletingTask.projectId)) setDeletingTask(null)
   const [timesheetVersion, setTimesheetVersion] = useState(0)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem('taskflow-sidebar-hidden') === 'true')
@@ -87,6 +94,7 @@ function App() {
     if (!loading && activeSection === 'Dự án' && projects.some((project) => project.id === board.project.id)) recordProjectAccess(board.project.id)
   }, [loading, activeSection, board.project.id, projects])
   useEffect(() => onSessionExpired(() => {
+    resetBoard()
     setAuthenticated(false)
     setRestoringSession(false)
     setSelectedTaskId(null)
@@ -97,7 +105,7 @@ function App() {
     setCreatingProject(false)
     setLoggingTime(false)
     setSearchResults([])
-  }), [])
+  }), [resetBoard])
 
   const invitationMatch = window.location.pathname.match(/^\/invitations\/([^/]+)$/)
   const invitationToken = invitationMatch ? decodeURIComponent(invitationMatch[1]) : null
@@ -200,12 +208,13 @@ function App() {
 
   const endSession = useCallback(async () => {
     await authApi.logout()
+    resetBoard()
     setAccessToken(null)
     saveChatbotKey('')
     setSettingsOpen(false)
     localStorage.removeItem('taskflow-current-user')
     setAuthenticated(false)
-  }, [setSettingsOpen])
+  }, [resetBoard, setSettingsOpen])
 
   const logout = async () => {
     try {
@@ -388,21 +397,21 @@ function App() {
     <div className={`app${theme === 'dark' ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} pinnedProjectIds={pinnedProjectIds} onTogglePin={togglePinProject} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
-        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} onOpenProjects={() => setActiveSection('Tất cả dự án')} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={() => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
+        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} onOpenProjects={() => setActiveSection('Tất cả dự án')} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={board.project.isArchived ? undefined : () => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
         {loading && activeSection !== 'Hướng dẫn sử dụng' && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
         {activeSection === 'Hướng dẫn sử dụng' && <UserGuidePage />}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} recentProjectIds={recentProjectIds} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenAllProjects={() => setActiveSection('Tất cả dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}
-        {!loading && activeSection === 'Tất cả dự án' && <AllProjectsPage projects={projects} allTasks={allTasks} recentProjectIds={recentProjectIds} pinnedProjectIds={pinnedProjectIds} onTogglePin={togglePinProject} onOpenProject={(projectId) => { selectProject(projectId); setActiveSection('Dự án') }} onCreateProject={() => setCreatingProject(true)} />}
+        {!loading && activeSection === 'Tất cả dự án' && <AllProjectsPage onArchive={setProjectArchived} projects={projects} allTasks={allTasks} recentProjectIds={recentProjectIds} pinnedProjectIds={pinnedProjectIds} onTogglePin={togglePinProject} onOpenProject={(projectId) => { selectProject(projectId); setActiveSection('Dự án') }} onCreateProject={() => setCreatingProject(true)} />}
         {!loading && activeSection === 'Công việc của tôi' && <MyTasksPage board={board} projects={projects} allTasks={allTasks} timesheetVersion={timesheetVersion} onOpenTask={openTask} />}
-        {!loading && activeSection === 'Dự án' && <BoardPage board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} onTasksChanged={refreshProject} />}
+        {!loading && activeSection === 'Dự án' && <BoardPage key={board.project.id + board.project.isArchived} onArchive={setProjectArchived} board={board} columns={columns} filter={filter} onFilter={setFilter} onOpenTask={openTask} onMoveTask={moveBoardTask} onDeleteTask={requestDeleteTask} onCreate={(status = 'backlog') => { setCreatingStatus(status); setCreating(true) }} onMembersChange={updateProjectMembers} chatSettingsVersion={chatSettingsVersion} onTasksChanged={refreshProject} />}
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} projects={projects} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>
-      {selectedTask && <TaskDrawer key={selectedTask.id} task={selectedTask} members={board.project.members} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={() => { setSelectedTaskId(null); setPendingTaskMove(null) }} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
+      {selectedTask && <TaskDrawer key={selectedTask.id + taskProject?.isArchived} task={selectedTask} readOnly={taskProject?.isArchived ?? true} members={taskProject?.members ?? []} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={() => { setSelectedTaskId(null); setPendingTaskMove(null) }} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
       {deletingTask && <DeleteTaskModal task={deletingTask} onClose={() => setDeletingTask(null)} onConfirm={confirmDeleteTask} />}
       {creating && <CreateTaskModal projectName={board.project.name} members={board.project.members} initialStatus={creatingStatus} onClose={() => setCreating(false)} onCreate={addTask} />}
       {creatingProject && <CreateProjectModal onClose={() => setCreatingProject(false)} onCreate={async (input) => { await createProject(input); setActiveSection('Dự án') }} />}
-      {loggingTime && <LogTimeDrawer projects={projects} tasks={allTasks} defaultProjectId={selectedTask?.projectId ?? board.project.id} defaultTaskId={selectedTask?.id} onClose={() => setLoggingTime(false)} onSubmit={logTimeForTask} />}
+      {loggingTime && <LogTimeDrawer projects={writableProjects} tasks={allTasks} defaultProjectId={selectedTask?.projectId ?? board.project.id} defaultTaskId={selectedTask?.id} onClose={() => setLoggingTime(false)} onSubmit={logTimeForTask} />}
       {settingsOpen && <AccountSettings language={language} theme={theme} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
     </div>
   )

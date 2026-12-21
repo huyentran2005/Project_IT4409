@@ -11,10 +11,11 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(getLocale(), { day:
 interface TaskCardProps {
   task: Task
   onOpen: (task: Task) => void
+  readOnly: boolean
   onDelete: (taskId: string) => void
 }
 
-export function TaskCard({ task, onOpen, onDelete }: TaskCardProps) {
+export function TaskCard({ task, readOnly, onOpen, onDelete }: TaskCardProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const progress = task.checklist.total ? Math.round(task.checklist.completed / task.checklist.total * 100) : 0
   const assignees = getTaskAssignees(task)
@@ -24,13 +25,13 @@ export function TaskCard({ task, onOpen, onDelete }: TaskCardProps) {
     onDelete(task.id)
   }
   return (
-    <article className="task-card" draggable onDragStart={(event) => event.dataTransfer.setData('text/task-id', task.id)} onClick={() => onOpen(task)}>
+    <article className="task-card" draggable={!readOnly} onDragStart={readOnly ? undefined : (event) => event.dataTransfer.setData('text/task-id', task.id)} onClick={() => onOpen(task)}>
       <div className="task-card__top">
         <h3>{task.title}</h3>
-        <div className="task-card__actions" onClick={(event) => event.stopPropagation()}>
+        {!readOnly && <div className="task-card__actions" onClick={(event) => event.stopPropagation()}>
           <button className="task-card__more" onClick={() => setMenuOpen((value) => !value)} aria-label={t("Tùy chọn cho {0}", task.title)} aria-expanded={menuOpen}><Icon name="more" size={18} /></button>
           {menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />{t("Xóa công việc")}</button></div>}
-        </div>
+        </div>}
       </div>
       <div className="task-card__details">
         <div className="task-card__detail"><span><Icon name="flag" size={16} />{t("Ưu tiên")}</span><strong className={`task-card__priority task-card__priority--${task.priority}`}><i />{t(priorityLabels[task.priority])}</strong></div>

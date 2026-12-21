@@ -11,6 +11,8 @@ import { getStoredUser } from '../utils/session'
 const emptyBoard: BoardData = {
   project: {
     id: 'p-01',
+    isOwner: false,
+    isArchived: false,
     key: '',
     name: 'Đang tải...',
     description: '',
@@ -46,6 +48,7 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [allTasks, setAllTasks] = useState<Task[]>([])
   const boardCache = useRef<Record<string, BoardData>>({})
+  const archiveRevision = useRef(0)
   const refreshActiveBoard = useRef<(id?: string) => void>(() => {})
   const [notificationVersion, setNotificationVersion] = useState(0)
   const [query, setQuery] = useState('')
@@ -56,20 +59,23 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     if (!authenticated || !getAccessToken()) return
     let active = true
 
-    projectApi.listProjects()
-      .then((fetchedProjects) => {
-        if (!active) return
-        const loadedProject = boardCache.current[projectId]?.project
-        const mergedProjects = fetchedProjects.map((item) =>
-          item.id === projectId && loadedProject ? loadedProject : item,
-        )
-        setProjects(
-          loadedProject && !mergedProjects.some((item) => item.id === projectId)
-            ? [loadedProject, ...mergedProjects]
-            : mergedProjects,
-        )
-      })
-      .catch(() => {})
+    // Reconcile inactive projects too if an archive event was missed while offline.
+    async function refreshProjects() {
+      const revision = archiveRevision.current
+      const latest = await projectApi.listProjects().catch(() => null)
+      if (!active || !latest) return
+      if (revision !== archiveRevision.current) {
+        void refreshProjects()
+        return
+      }
+      for (const project of latest) {
+        const cached = boardCache.current[project.id]
+        if (cached && cached.project.isArchived !== project.isArchived) delete boardCache.current[project.id]
+      }
+      setProjects(latest)
+    }
+    void refreshProjects()
+    window.addEventListener('focus', refreshProjects)
 
     taskApi.getAllTasks()
       .then((tasks) => { if (active) setAllTasks(tasks) })
@@ -98,7 +104,10 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
       })
       .finally(() => { if (active) setLoading(false) })
 
-    return () => { active = false }
+    return () => {
+      active = false
+      window.removeEventListener('focus', refreshProjects)
+    }
   }, [projectId, authenticated])
 
   const withCalculatedProgress = (nextBoard: BoardData): BoardData => {
@@ -122,6 +131,21 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     setAllTasks((items) => items.map((task) => task.id === taskId ? updater(task) : task))
     setBoard((current) => ({ ...current, columns: current.columns.map((column) => ({ ...column, tasks: column.tasks.map((task) => task.id === taskId ? updater(task) : task) })) }))
   }, [])
+
+  const applyArchive = useCallback((id: string, isArchived: boolean) => {
+    archiveRevision.current++
+    delete boardCache.current[id]
+    setProjects((items) => items.map((item) => item.id === id ? { ...item, isArchived } : item))
+    setBoard((current) => current.project.id === id
+      ? { ...current, project: { ...current.project, isArchived } }
+      : current)
+    refreshActiveBoard.current(id)
+  }, [])
+
+  const setProjectArchived = async (id: string, isArchived: boolean) => {
+    const saved = await projectApi.setArchived(id, isArchived)
+    applyArchive(id, saved.isArchived)
+  }
 
   const activeProject = board.project.id === 'p-01' ? null : board.project.id || null
   useEffect(() => {
@@ -159,6 +183,10 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
     refreshActiveBoard.current = (id) => { if (id === activeProject) void refreshBoard() }
     window.addEventListener('focus', refreshBoard)
     const disconnect = connectRealtime(activeProject, (event) => {
+      if (event.type === 'project.archive') {
+        applyArchive(event.projectId, event.isArchived)
+        return
+      }
       if (event.type === 'ready' || event.type === 'notifications.changed') {
         setNotificationVersion((value) => value + 1)
         if (event.type === 'ready') void refreshBoard()
@@ -181,7 +209,7 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
       window.removeEventListener('focus', refreshBoard)
       disconnect()
     }
-  }, [activeProject, authenticated, updateTask])
+  }, [activeProject, authenticated, applyArchive, updateTask])
   const moveTask = (taskId: string, nextStatus: TaskStatus, reviewer?: UserSummary, properties?: TaskPropertiesUpdate) => {
     const original = board.columns.flatMap((column) => column.tasks).find((task) => task.id === taskId)
     setBoard((current) => {
@@ -289,16 +317,13 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
       return
     }
     setLoading(true)
-    taskApi.getBoard(nextProjectId)
-      .then((nextBoard) => {
-        boardCache.current[nextProjectId] = nextBoard
-        setBoard(nextBoard)
-      })
+    loadProject(nextProjectId)
       .finally(() => setLoading(false))
   }
 
   const createProject = async (input: CreateProjectInput) => {
     const project: ProjectSummary = await projectApi.createProject(input)
+    archiveRevision.current++
     const newBoard: BoardData = {
       project,
       columns: [
@@ -416,5 +441,5 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
 
   const refreshProject = (projectId: string) => refreshActiveBoard.current(projectId)
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, refreshProject, resetBoard, createProject, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, refreshProject, resetBoard, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
 }

@@ -17,7 +17,7 @@ interface TopBarProps {
   tasks: Task[]
   onSearch: (value: string) => Promise<void>
   onOpenTask: (task: Task) => void
-  onCreate: () => void
+  onCreate?: () => void
   onMenu: () => void
   onToggleTheme: () => void
   onProfile: () => void
@@ -107,7 +107,7 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
       <div className="topbar__actions">
         <button className="icon-button" onClick={onToggleTheme} aria-label={t("Đổi giao diện")}><Icon name="sun" /></button>
         <NotificationMenu version={notificationVersion} key={displayUser.id} onOpenTask={onOpenNotification} />
-        {showProjectActions && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />{t("Tạo công việc")}</button>}
+        {showProjectActions && onCreate && <button className="create-button" onClick={onCreate}><Icon name="plus" size={17} />{t("Tạo công việc")}</button>}
         <div className="account-menu" ref={accountMenuRef}><button className="account-trigger" aria-expanded={accountOpen} onClick={() => setAccountOpen((value) => !value)}><Avatar user={displayUser} size={34} /><span>{displayUser.name}</span><Icon name="chevron" size={14} /></button>{accountOpen && <div className="account-popover">
           <header><Avatar user={displayUser} size={45} /><div><strong>{displayUser.name}</strong><small>{displayUser.email}</small><i>{t("THÀNH VIÊN")}</i></div></header>
           <nav><button onClick={() => { setAccountOpen(false); onProfile() }}><Icon name="user" size={18} />{t("Hồ sơ cá nhân")}<Icon name="chevron" size={14} /></button><button onClick={() => { setAccountOpen(false); onSettings() }}><Icon name="settings" size={18} />{t("Cài đặt")}<Icon name="chevron" size={14} /></button><button className="account-logout" onClick={onLogout}><Icon name="logout" size={18} />{t("Đăng xuất")}</button></nav>

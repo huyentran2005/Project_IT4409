@@ -1,6 +1,6 @@
 import uuid
 from typing import Annotated
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from app.core.security import decode_access_token
 from app.models.project_member import ProjectMember
 from app.models.project_role import Permission, ProjectRole, project_role_permissions
 from app.models.user import User
+from app.services.project_service import PROJECT_CLOSED, lock_project
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
@@ -62,6 +63,26 @@ def get_current_user(
         )
 
     return user
+
+
+def require_open_project(db: Session, project_id: uuid.UUID) -> None:
+    project = lock_project(db, project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy dự án.")
+    if project.is_archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, PROJECT_CLOSED)
+
+
+def guard_project_writes(
+    request: Request,
+    project_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if db.get(ProjectMember, (project_id, current_user.id)) is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không phải là thành viên của dự án này.")
+        require_open_project(db, project_id)
 
 
 def require_project_permission(permission_code: str):
