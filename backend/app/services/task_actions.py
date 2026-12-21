@@ -173,7 +173,7 @@ def add_time(db: Session, task_id: uuid.UUID, user: User, payload: TimeEntryRequ
     record_activity(db, task, user, "logged_time", "đã ghi nhận thời gian làm việc",
                     payload.model_dump(mode="json"), client_ip, entity_type="timesheet", entity_id=entry.id)
     inboxes = notify_task(db, task, user, "task_time_logged")
-    commit_events(db, *inboxes)
+    commit_events(db, project_event(task, "timesheet.changed"), *inboxes)
     db.refresh(entry)
     return time_entry_to_response(entry)
 

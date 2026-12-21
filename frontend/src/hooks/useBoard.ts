@@ -43,7 +43,12 @@ function getActiveUser(): UserSummary {
   return getStoredUser()
 }
 
-export function useBoard(projectId = 'p-01', authenticated = true) {
+export type TaskRealtimeKind = 'comment' | 'timesheet'
+
+/** onTaskEvent: gọi khi có bình luận/timesheet của một công việc thay đổi (qua websocket) để màn hình chi tiết tải lại. */
+export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?: (taskId: string, kind: TaskRealtimeKind) => void) {
+  const taskEventRef = useRef(onTaskEvent)
+  taskEventRef.current = onTaskEvent
   const [board, setBoard] = useState<BoardData>(emptyBoard)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [allTasks, setAllTasks] = useState<Task[]>([])
@@ -195,11 +200,16 @@ export function useBoard(projectId = 'p-01', authenticated = true) {
       if (event.projectId !== activeProject) return
       if (event.type === 'board.changed') {
         void refreshBoard()
+      } else if (event.type === 'timesheet.changed') {
+        // Tổng giờ của công việc (loggedMinutes) nằm trong snapshot bảng; chi tiết do màn hình công việc tự tải lại.
+        void refreshBoard()
+        taskEventRef.current?.(event.taskId, 'timesheet')
       } else {
         // A snapshot started before this comment may still be in flight.
         dirty = fetching
         updateTask(event.taskId, (task) => event.type === 'comment.added'
           ? withComment(task, event.comment) : withoutComment(task, event.commentId))
+        taskEventRef.current?.(event.taskId, 'comment')
       }
     })
     return () => {
