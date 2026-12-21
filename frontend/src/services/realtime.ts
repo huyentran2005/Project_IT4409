@@ -7,6 +7,7 @@ export type RealtimeEvent =
   | { type: 'notifications.changed' }
   | { type: 'project.archive'; projectId: string; isArchived: boolean }
   | { type: 'board.changed'; projectId: string; taskId: string }
+  | { type: 'timesheet.changed'; projectId: string; taskId: string }
   | { type: 'comment.added'; projectId: string; taskId: string; comment: TaskComment }
   | { type: 'comment.deleted'; projectId: string; taskId: string; commentId: string }
 

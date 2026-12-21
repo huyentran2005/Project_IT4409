@@ -1,5 +1,5 @@
 import { t } from './utils/i18n'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 
 import './styles/index.css'
 import { AppSidebar } from './components/layout/AppSidebar'
@@ -35,7 +35,8 @@ function App() {
   const [authenticated, setAuthenticated] = useState(false)
   const [restoringSession, setRestoringSession] = useState(true)
   const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject, resetBoard } = useBoard('p-01', authenticated)
+  const taskEventHandler = useRef<(taskId: string, kind: 'comment' | 'timesheet') => void>(() => {})
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject, resetBoard } = useBoard('p-01', authenticated, (taskId, kind) => taskEventHandler.current(taskId, kind))
   const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
@@ -63,6 +64,14 @@ function App() {
   if (taskProject?.isArchived && pendingTaskMove) setPendingTaskMove(null)
   if (deletingTask && !writableProjects.some((project) => project.id === deletingTask.projectId)) setDeletingTask(null)
   const [timesheetVersion, setTimesheetVersion] = useState(0)
+  // Websocket: bình luận/timesheet đổi thì tải lại chi tiết công việc đang mở và danh sách timesheet, không cần reload trang.
+  taskEventHandler.current = (taskId, kind) => {
+    if (kind === 'timesheet') setTimesheetVersion((value) => value + 1)
+    if (taskId !== selectedTaskId) return
+    taskApi.getTask(taskId)
+      .then((details) => setSelectedTaskDetails((current) => current && current.id !== details.id ? current : details))
+      .catch(() => undefined)
+  }
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem('taskflow-sidebar-hidden') === 'true')
   const [theme, setTheme] = useState(readTheme)

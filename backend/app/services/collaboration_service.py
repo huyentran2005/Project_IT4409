@@ -210,7 +210,7 @@ def create_time_entry(
         ip=client_ip,
     )
     inboxes = notify_task(db, task, user, "task_time_logged")
-    commit_events(db, *inboxes)
+    commit_events(db, project_event(task, "timesheet.changed"), *inboxes)
     db.refresh(entry)
     return _entry_schema(entry, user, task, project)
 
@@ -234,8 +234,12 @@ def delete_time_entry(db: Session, *, entry_id: uuid.UUID, user: User, client_ip
         changes={"minutes": minutes},
         ip=client_ip,
     )
+    task = db.query(Task).filter(Task.id == entry.task_id).first()
     db.delete(entry)
-    db.commit()
+    if task:
+        commit_events(db, project_event(task, "timesheet.changed"))
+    else:
+        db.commit()
 
 
 def list_my_time_entries(
