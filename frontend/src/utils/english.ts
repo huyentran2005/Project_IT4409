@@ -661,4 +661,7 @@ export const english: Record<string, string> = {
   "Cài đặt": "Settings",
   "Đang tìm…": "Searching…",
   "Không thể tìm công việc lúc này.": "Could not search for tasks right now.",
+  "Chỉnh sửa cuộc họp": "Edit meeting",
+  "Múi giờ dự án {0}": "Project time zone {0}",
+  "Giờ kết thúc phải sau giờ bắt đầu.": "End time must be after the start time.",
 }

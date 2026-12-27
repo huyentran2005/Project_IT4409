@@ -140,6 +140,8 @@ export interface ProjectSummary {
   id: string
   isOwner: boolean
   isArchived: boolean
+  canManageTasks: boolean
+  timezone: string
   key: string
   name: string
   description: string

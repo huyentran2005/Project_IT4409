@@ -1,14 +1,11 @@
 import { t } from '../../utils/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CreateTaskInput, TaskPriority, TaskStatus, TaskType, UserSummary } from '../../types/task'
+import { localDateKey } from '../../utils/date'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
-
-const toDateInput = (date: Date) => {
-  const offset = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
-}
+import { FormDialog } from '../ui/FormDialog'
 
 interface CreateTaskModalProps {
   projectName: string
@@ -19,9 +16,6 @@ interface CreateTaskModalProps {
 }
 
 export function CreateTaskModal({ projectName, members, initialStatus = 'backlog', onClose, onCreate }: CreateTaskModalProps) {
-  const today = new Date()
-  const nextWeek = new Date(today)
-  nextWeek.setDate(today.getDate() + 7)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [type, setType] = useState<TaskType>('task')
@@ -30,8 +24,8 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
   const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [assigneeOpen, setAssigneeOpen] = useState(false)
   const [assigneeQuery, setAssigneeQuery] = useState('')
-  const [startDate, setStartDate] = useState(() => toDateInput(today))
-  const [endDate, setEndDate] = useState(() => toDateInput(nextWeek))
+  const [startDate, setStartDate] = useState(localDateKey)
+  const [endDate, setEndDate] = useState(startDate)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const assigneePickerRef = useRef<HTMLFieldSetElement>(null)
@@ -61,6 +55,10 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
       ? current.filter((id) => id !== memberId)
       : [...current, memberId])
   }
+  const changeStartDate = (value: string) => {
+    setStartDate(value)
+    if (value > endDate) setEndDate(value)
+  }
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!title.trim() || !description.trim() || !startDate || !endDate || endDate < startDate) return
@@ -76,11 +74,10 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
     }
   }
   return (
-    <div className="modal-layer" role="dialog" aria-modal="true" aria-label={t("Tạo công việc")}>
-      <button className="modal-scrim" onClick={onClose} aria-label={t("Đóng")} />
+    <FormDialog label={t("Tạo công việc")} onClose={onClose}>
       <form className="create-modal" onSubmit={submit}>
-        <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>{t("Tạo công việc mới")}</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close" /></button></div>
-        <label>{t("Tiêu đề công việc")}<input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("Ví dụ: Hoàn thiện trang đăng nhập")} /></label>
+        <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>{t("Tạo công việc mới")}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div>
+        <label>{t("Tiêu đề công việc")}<input data-dialog-autofocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("Ví dụ: Hoàn thiện trang đăng nhập")} /></label>
         <label className="task-description-field">{t("Mô tả")}<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t("Mục tiêu, yêu cầu và kết quả mong đợi của công việc")} /></label>
         <div className="create-modal__fields create-modal__fields--three"><label>{t("Loại")}<SelectDropdown value={type} onChange={(value) => setType(value as TaskType)} ariaLabel={t("Loại công việc")} options={[['task', 'Task'], ['story', 'Story'], ['bug', 'Bug'], ['epic', 'Epic']].map(([value, label]) => ({ value, label }))} /></label><label>{t("Ưu tiên")}<SelectDropdown value={priority} onChange={(value) => setPriority(value as TaskPriority)} ariaLabel={t("Mức độ ưu tiên")} options={[['medium', t("Trung bình")], ['high', t('Cao')], ['urgent', t("Khẩn cấp")], ['low', t("Thấp")]].map(([value, label]) => ({ value, label }))} /></label><label>{t("Trạng thái")}<SelectDropdown value={status} onChange={(value) => setStatus(value as TaskStatus)} ariaLabel={t("Trạng thái công việc")} options={[['backlog', t("Cần làm")], ['in-progress', t("Đang làm")], ['review', t("Đang duyệt")], ['done', t("Hoàn thành")]].map(([value, label]) => ({ value, label }))} /></label></div>
         <fieldset className="assignee-picker" ref={assigneePickerRef}>
@@ -143,10 +140,10 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
             </span>)}
           </div>}
         </fieldset>
-        <div className="create-modal__fields"><label>{t("Ngày bắt đầu")}<input type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>{t("Ngày kết thúc")}<input type="date" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div>
+        <div className="create-modal__fields"><label>{t("Ngày bắt đầu")}<input type="date" required value={startDate} onChange={(event) => changeStartDate(event.target.value)} /></label><label>{t("Ngày kết thúc")}<input type="date" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div>
         {error && <p className="auth-error" role="alert">{error}</p>}
         <div className="create-modal__actions"><button type="button" className="secondary-button" onClick={onClose}>{t("Hủy")}</button><button className="primary-button" type="submit" disabled={submitting}>{submitting ? t("Đang tạo...") : t("Tạo công việc")}</button></div>
       </form>
-    </div>
+    </FormDialog>
   )
 }

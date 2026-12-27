@@ -7,12 +7,15 @@ import { connectRealtime } from '../services/realtime'
 import { taskApi } from '../services/taskApi'
 import { getTaskAssignees, type BoardData, type BoardFilter, type CreateProjectInput, type CreateTaskInput, type ProjectSummary, type Task, type TaskComment, type TaskPropertiesUpdate, type TaskStatus, type TimesheetEntry, type TimesheetInput, type UserSummary } from '../types/task'
 import { getStoredUser } from '../utils/session'
+import { DEFAULT_PROJECT_TIME_ZONE } from '../utils/date'
 
 const emptyBoard: BoardData = {
   project: {
     id: 'p-01',
     isOwner: false,
     isArchived: false,
+    canManageTasks: false,
+    timezone: DEFAULT_PROJECT_TIME_ZONE,
     key: '',
     name: 'Đang tải...',
     description: '',
