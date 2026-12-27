@@ -124,7 +124,6 @@ export function BoardPage({ board, projectLocation, onViewChange, onArchive, col
         <div className="project-identity">
           <span className="project-icon" style={{ background: board.project.color }} aria-hidden="true"><Icon name="folder" size={22} /></span>
           <div>
-            <div className="eyebrow">{t("DỰ ÁN PHẦN MỀM")}</div>
             <div className="project-identity__title">
               <h1>{board.project.name}</h1>
               <code className="project-key-badge">{board.project.key}</code>

@@ -209,7 +209,6 @@ export const english: Record<string, string> = {
   "Ưu tiên cao": "High priority",
   "Sắp đến hạn": "Due soon",
   "Đã tạo “{0}” lúc {1}, ngày {2}": "Created “{0}” at {1} on {2}",
-  "DỰ ÁN PHẦN MỀM": "SOFTWARE PROJECT",
   "Mời thành viên": "Invite members",
   "Bảng": "Board",
   "Danh sách": "List",
