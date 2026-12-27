@@ -21,7 +21,7 @@ import { InvitationPage } from './pages/InvitationPage'
 import { AllProjectsPage } from './pages/AllProjectsPage'
 import { recordProjectAccess, useRecentProjectIds } from './utils/recentProjects'
 import { authApi, type LoginPayload, type RegisterPayload, type SsoProvider } from './services/authApi'
-import { onSessionExpired, setAccessToken } from './services/tokenStore'
+import { expireSession, onSessionExpired, setAccessToken } from './services/tokenStore'
 import { taskApi } from './services/taskApi'
 import type { AppNotification } from './services/notificationApi'
 import { AccountSettings } from './components/layout/AccountSettings'
@@ -399,14 +399,14 @@ function App() {
   }
 
   if (restoringSession) return <div className="loading-state">Đang khôi phục phiên đăng nhập...</div>
-  if (resetToken) return <AuthPage resetToken={resetToken} onResetDone={() => setResetToken(null)} onAuthenticate={authenticate} onSso={authenticateWithSso} />
-  if (invitationToken && (authenticated || !invitationAuthMode)) return (
+  if (!resetToken && invitationToken && (authenticated || !invitationAuthMode)) return (
     <InvitationPage key={`${invitationToken}:${authenticated}`} token={invitationToken}
       authenticated={authenticated} onChooseAuth={chooseInvitationAuth} />
   )
-  if (!authenticated) return (
-    <AuthPage initialMode={invitationAuthMode ?? 'login'} onAuthenticate={authenticate} onSso={authenticateWithSso}
-      fromInvitation={Boolean(invitationToken)} />
+  if (resetToken || !authenticated) return (
+    <AuthPage initialMode={invitationAuthMode ?? 'login'} resetToken={resetToken}
+      onResetDone={() => { expireSession(); setResetToken(null) }} onResetCancel={() => setResetToken(null)}
+      onAuthenticate={authenticate} onSso={authenticateWithSso} fromInvitation={Boolean(invitationToken)} />
   )
 
   return (

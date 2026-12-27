@@ -181,7 +181,7 @@ export const english: Record<string, string> = {
   "Quên mật khẩu?": "Forgot password?",
   "Quên mật khẩu": "Forgot password",
   "Nhập email tài khoản, chúng tôi sẽ gửi liên kết để bạn đặt mật khẩu mới.": "Enter your account email and we will send you a link to set a new password.",
-  "Nếu email đã đăng ký, một liên kết đặt lại mật khẩu vừa được gửi. Hãy kiểm tra hộp thư (kể cả mục Spam). Liên kết có hiệu lực 30 phút.": "If that email is registered, a password reset link has just been sent. Check your inbox (including Spam). The link is valid for 30 minutes.",
+  "Nếu email đã đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu. Hãy kiểm tra hộp thư, kể cả mục Spam.": "If the email is registered, you will receive a password reset link. Check your inbox, including spam.",
   "Gửi liên kết đặt lại": "Send reset link",
   "Quay lại đăng nhập": "Back to sign in",
   "Không thể gửi yêu cầu. Vui lòng thử lại.": "Could not send the request. Try again.",
