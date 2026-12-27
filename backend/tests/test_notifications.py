@@ -214,7 +214,7 @@ class NotificationTests(TaskApiFixture):
             self.assertEqual(items[0]['userId'], str(self.seeded['member'].id))
             mock_email.assert_called_once()
             self.assertEqual(mock_email.call_args.kwargs['recipient'], self.seeded['member'].email)
-            self.assertIn(f"projectId={self.project_id}&taskId={self.task_id}", mock_email.call_args.kwargs['task_url'])
+            self.assertTrue(mock_email.call_args.kwargs["task_url"].endswith(f"/projects/{self.project_id}?taskId={self.task_id}"))
 
             # Kể cả khi người dùng bấm "Xóa hết thông báo" ở 23:05, lần quét 23:10 không gửi trùng lại
             self.client.delete('/api/notifications', headers=self.member_headers)

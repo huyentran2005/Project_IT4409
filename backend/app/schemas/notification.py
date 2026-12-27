@@ -12,6 +12,8 @@ class NotificationResponse(BaseModel):
     taskKey: str | None
     taskTitle: str | None
     projectName: str | None
+    meetingId: str | None = None
+    meetingDate: str | None = None
     taskDeleted: bool
     type: str
     title: str

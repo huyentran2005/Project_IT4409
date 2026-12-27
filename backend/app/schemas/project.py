@@ -48,6 +48,8 @@ class ProjectArchiveState(BaseModel):
 class ProjectSummary(ProjectArchiveState):
     id: str
     isOwner: bool
+    canManageTasks: bool
+    timezone: str
     key: str
     name: str
     description: str

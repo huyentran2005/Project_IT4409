@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../utils/i18n'
+import type { PageSection } from '../../utils/navigation'
 import { Icon } from '../ui/Icon'
 import type { ProjectSummary } from '../../types/task'
 
@@ -16,7 +17,7 @@ interface AppSidebarProps {
   projects: ProjectSummary[]
   pinnedProjectIds: string[]
   onTogglePin: (projectId: string) => void
-  onNavigate: (label: string) => void
+  onNavigate: (label: PageSection) => void
   onSelectProject: (projectId: string) => void
   onToggleHidden: () => void
   onClose: () => void
@@ -155,7 +156,7 @@ export function AppSidebar({ open, activeSection, activeProjectId, projects, pin
                         type="button"
                         key={project.id}
                         className={`nav-project-pin-item${active ? ' is-active' : ''}`}
-                        onClick={() => { setPinMenuOpen(false); onSelectProject(project.id); onNavigate('Dự án') }}
+                        onClick={() => { setPinMenuOpen(false); onSelectProject(project.id) }}
                       >
                         <span
                           className="nav-project-mini-avatar"

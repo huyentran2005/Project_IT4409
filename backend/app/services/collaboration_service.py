@@ -28,7 +28,7 @@ from app.schemas.user import user_to_summary
 from app.services.auth_service import sanitize_ip
 from app.services.notification_service import notify_mentions, notify_task
 from app.services.task_stats import minutes_expr
-from app.services.realtime import commit_events, project_event
+from app.services.realtime import commit_events, project_change, project_event
 from app.services.task_service import TaskServiceError, check_task_manage_permission
 from app.services.project_service import PROJECT_CLOSED, lock_project
 
@@ -215,6 +215,37 @@ def create_time_entry(
     return _entry_schema(entry, user, task, project)
 
 
+def update_time_entry(
+    db: Session, *, entry_id: uuid.UUID, user: User, payload: TimesheetCreate, client_ip: str | None = None
+) -> TimesheetEntrySchema:
+    entry = db.get(TimeEntry, entry_id)
+    if not entry:
+        raise TaskServiceError("not_found", "Không tìm thấy bản ghi timesheet.")
+    project = check_task_manage_permission(db, entry.project_id, user.id)
+    if entry.user_id != user.id:
+        raise TaskServiceError("forbidden", "Chỉ người ghi mới được sửa bản ghi này.")
+
+    # Serialize edits and deletes of the same entry after checking project permissions.
+    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).populate_existing().with_for_update().first()
+    if not entry:
+        raise TaskServiceError("not_found", "Không tìm thấy bản ghi timesheet.")
+    task = _get_task(db, entry.task_id)
+    start, end = _resolve_times(payload)
+    entry.started_at = start
+    entry.ended_at = end
+    entry.note = payload.note or None
+    entry.is_overtime = payload.isOvertime
+    minutes = _minutes(entry)
+    _log(
+        db, project_id=project.id, actor=user, entity_type="timesheet", entity_id=entry.id,
+        action="updated", description=f"Đã cập nhật bản ghi timesheet thành {_fmt(minutes)}",
+        changes={"minutes": minutes, "isOvertime": payload.isOvertime}, ip=client_ip,
+    )
+    commit_events(db, project_event(task, "timesheet.changed"))
+    db.refresh(entry)
+    return _entry_schema(entry, user, task, project)
+
+
 def delete_time_entry(db: Session, *, entry_id: uuid.UUID, user: User, client_ip: str | None = None) -> None:
     entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
     if not entry:
@@ -234,12 +265,8 @@ def delete_time_entry(db: Session, *, entry_id: uuid.UUID, user: User, client_ip
         changes={"minutes": minutes},
         ip=client_ip,
     )
-    task = db.query(Task).filter(Task.id == entry.task_id).first()
     db.delete(entry)
-    if task:
-        commit_events(db, project_event(task, "timesheet.changed"))
-    else:
-        db.commit()
+    commit_events(db, project_change(entry.project_id, "timesheet.changed", taskId=str(entry.task_id)))
 
 
 def list_my_time_entries(

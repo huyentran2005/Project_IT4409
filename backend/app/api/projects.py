@@ -68,7 +68,7 @@ def create_project_endpoint(
     Tạo dự án mới; người tạo trở thành owner.
 
     Input: Header Authorization Bearer; JSON {name, key (1-8 chữ/số), description, color (#RRGGBB)}.
-    Output: 201 ProjectSummary; 409 nếu key đã tồn tại; 422 nếu dữ liệu sai; 401 nếu chưa đăng nhập.
+    Output: 201 ProjectSummary; 409 nếu người tạo đã dùng mã; 422 nếu dữ liệu sai; 401 nếu chưa đăng nhập.
     Ghi vào: projects, project_roles (4 vai trò), project_role_permissions, project_members, statuses (4 cột).
     """
     try:
@@ -76,5 +76,5 @@ def create_project_endpoint(
     except ProjectKeyExists:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Mã dự án '{payload.key}' đã tồn tại. Hãy chọn mã khác.",
+            detail=f"Bạn đã có dự án dùng mã '{payload.key}'. Hãy chọn mã khác.",
         )

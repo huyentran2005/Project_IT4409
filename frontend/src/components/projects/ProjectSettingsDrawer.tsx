@@ -45,14 +45,16 @@ const memberToUserSummary = (member: ProjectMember): UserSummary => ({
 interface ProjectSettingsDrawerProps {
   project: ProjectSummary
   documents: ProjectDocument[]
+  revision: number
   onMembersChange: (members: UserSummary[]) => void
   onUpload: (file: File) => Promise<void>
   onDownload?: (document: ProjectDocument) => Promise<void>
   onDelete?: (document: ProjectDocument) => Promise<void>
+  onReprocess: (document: ProjectDocument) => Promise<void>
   onClose: () => void
 }
 
-export function ProjectSettingsDrawer({ project, documents, onMembersChange, onUpload, onDownload, onDelete, onClose }: ProjectSettingsDrawerProps) {
+export function ProjectSettingsDrawer({ project, documents, revision, onMembersChange, onUpload, onDownload, onDelete, onReprocess, onClose }: ProjectSettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('members')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
@@ -61,10 +63,11 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
   const [inviteResult, setInviteResult] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
   const [members, setMembers] = useState<ProjectMember[]>([])
   const [invitations, setInvitations] = useState<ProjectInvitation[]>([])
-  const [rolePermissions, setRolePermissions] = useState<RolePermission[]>([])
+  const [draftPermissions, setDraftPermissions] = useState<RolePermission[] | null>(null)
   const [savedRolePermissions, setSavedRolePermissions] = useState<RolePermission[]>([])
   const [loadingSettings, setLoadingSettings] = useState(true)
-  const [permissionsDirty, setPermissionsDirty] = useState(false)
+  const rolePermissions = draftPermissions ?? savedRolePermissions
+  const permissionsDirty = draftPermissions !== null
   const [permissionsSaved, setPermissionsSaved] = useState(false)
   const [permissionError, setPermissionError] = useState<string | null>(null)
   const [savingPermissions, setSavingPermissions] = useState(false)
@@ -81,7 +84,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
   const currentRole = currentUserId ? members.find((member) => member.id === currentUserId)?.role.code : undefined
   const hasPermission = (permissionKey: string) => {
     if (!currentRole) return false
-    return rolePermissions.some((permission) => permission.key === permissionKey && permission.roles.includes(currentRole))
+    return savedRolePermissions.some((permission) => permission.key === permissionKey && permission.roles.includes(currentRole))
   }
   const canManageMembers = hasPermission('member.manage')
   const canManageProject = hasPermission('project.manage')
@@ -98,7 +101,6 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
         if (!active) return
         setMembers(members)
         onMembersChange(members.map(memberToUserSummary))
-        setRolePermissions(clonePermissions(permissions))
         setSavedRolePermissions(clonePermissions(permissions))
         setPermissionError(null)
       })
@@ -111,7 +113,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
       })
 
     return () => { active = false }
-  }, [project.id, onMembersChange])
+  }, [project.id, onMembersChange, revision])
 
   useEffect(() => {
     if (!canManageMembers) return
@@ -124,7 +126,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
         if (active) setPermissionError(error instanceof ApiError ? error.message : t("Không thể tải danh sách lời mời"))
       })
     return () => { active = false }
-  }, [canManageMembers, project.id])
+  }, [canManageMembers, project.id, revision])
 
   const invite = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -176,7 +178,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
     setDocumentError('')
     setRetryingDocumentId(document.id)
     try {
-      await projectApi.reprocessDocument(project.id, document.id)
+      await onReprocess(document)
     } catch (reason) {
       setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : t("Không thể đưa tệp vào hàng đợi.")}`)
     } finally {
@@ -237,10 +239,9 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
 
   const togglePermission = (permissionKey: string, role: ProjectRole) => {
     if (!canManageProject || role === 'owner' || permissionKey === 'project.view') return
-    setRolePermissions((current) => current.map((permission) => permission.key === permissionKey
+    setDraftPermissions((current) => (current ?? savedRolePermissions).map((permission) => permission.key === permissionKey
       ? { ...permission, roles: permission.roles.includes(role) ? permission.roles.filter((item) => item !== role) : [...permission.roles, role] }
       : permission))
-    setPermissionsDirty(true)
     setPermissionsSaved(false)
   }
 
@@ -250,9 +251,8 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
     setPermissionError(null)
     try {
       const saved = await projectApi.updateRolePermissions(project.id, rolePermissions)
-      setRolePermissions(clonePermissions(saved))
       setSavedRolePermissions(clonePermissions(saved))
-      setPermissionsDirty(false)
+      setDraftPermissions(null)
       setPermissionsSaved(true)
     } catch (error) {
       setPermissionError(error instanceof ApiError ? error.message : t("Không thể lưu cấu hình phân quyền"))
@@ -263,8 +263,7 @@ export function ProjectSettingsDrawer({ project, documents, onMembersChange, onU
 
   const resetPermissions = () => {
     if (!canManageProject) return
-    setRolePermissions(clonePermissions(savedRolePermissions))
-    setPermissionsDirty(false)
+    setDraftPermissions(null)
     setPermissionsSaved(false)
   }
 

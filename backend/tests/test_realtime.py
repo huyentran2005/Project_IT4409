@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import date, timedelta
 from unittest import skipUnless
@@ -7,11 +8,81 @@ from sqlalchemy.orm import sessionmaker
 from starlette.websockets import WebSocketDisconnect
 
 from app.models.project_member import ProjectMember
+from app.models.project_content import ProjectDocument
+from app.models.project_role import Permission
 from app.services.realtime import commit_events, inbox_event
+from app.tasks.document_processing import process_project_document
 from test_tasks import TaskApiFixture, _auth_headers
 
 
 class RealtimeTests(TaskApiFixture):
+    def test_role_change_and_removal_publish_current_access(self):
+        project_id = self.seeded["project"].id
+        owner_id = self.seeded["owner"].id
+        member_id = self.seeded["member"].id
+        owner_membership = self.db.get(ProjectMember, (project_id, owner_id))
+        owner_membership.role.permissions.append(Permission(code="member.manage", name="Manage members"))
+        self.db.commit()
+        board_url = f"/api/projects/{project_id}/board"
+        member_url = f"/api/projects/{project_id}/members/{member_id}"
+        owner = _auth_headers(self.seeded["owner"])
+        member = _auth_headers(self.seeded["member"])
+        with patch("app.services.realtime.publisher") as publisher:
+            self.assertTrue(self.client.get(board_url, headers=member).json()["project"]["canManageTasks"])
+            before, = self.client.get("/api/projects", headers=member).json()
+            self.assertTrue(before["canManageTasks"])
+            self.assertEqual(before["timezone"], self.seeded["project"].timezone)
+            changed = self.client.patch(member_url + "/role", json={"roleCode": "viewer"}, headers=owner)
+            self.assertEqual(changed.status_code, 204, changed.text)
+            self.assertFalse(self.client.get(board_url, headers=member).json()["project"]["canManageTasks"])
+            after, = self.client.get("/api/projects", headers=member).json()
+            self.assertFalse(after["canManageTasks"])
+            removed = self.client.delete(member_url, headers=owner)
+            self.assertEqual(removed.status_code, 204, removed.text)
+            self.assertEqual(self.client.get(board_url, headers=member).status_code, 403)
+
+        publish = publisher.pipeline.return_value.__enter__.return_value.publish
+        events = [(call.args[0], json.loads(call.args[1])) for call in publish.call_args_list]
+        project_event = (f"taskflow:project:{project_id}", {"type": "members.changed", "projectId": str(project_id)})
+        self.assertEqual(events, [
+            project_event,
+            (f"taskflow:inbox:{member_id}", {"type": "project.access.changed", "projectId": str(project_id)}),
+            project_event,
+            (f"taskflow:inbox:{member_id}", {"type": "project.access.revoked", "projectId": str(project_id)}),
+        ])
+
+    def test_document_worker_publishes_after_each_status_commit(self):
+        ProjectDocument.__table__.create(self.engine)
+        project_id = self.seeded["project"].id
+        owner_id = self.seeded["owner"].id
+        document = ProjectDocument(
+            project_id=project_id, uploaded_by=owner_id, updated_by=owner_id,
+            name="notes.doc", object_key="notes.doc", mime_type="application/msword",
+            size_bytes=1, processing_status="queued",
+        )
+        self.db.add(document)
+        self.db.commit()
+        document_id = document.id
+        session_factory = sessionmaker(bind=self.engine)
+        observed = []
+
+        def inspect_event(channel, data):
+            with session_factory() as db:
+                observed.append((channel, json.loads(data), db.get(ProjectDocument, document_id).processing_status))
+
+        with (
+            patch("app.tasks.document_processing.SessionLocal", session_factory),
+            patch("app.tasks.document_processing.storage.open_stream", return_value=iter([b"x"])),
+            patch("app.tasks.document_processing.shutil.which", return_value=None),
+            patch("app.services.realtime.publisher") as publisher,
+        ):
+            publisher.pipeline.return_value.__enter__.return_value.publish.side_effect = inspect_event
+            self.assertEqual(process_project_document.run(str(document_id))["status"], "unsupported")
+
+        event = {"type": "documents.changed", "projectId": str(project_id)}
+        self.assertEqual(observed, [(f"taskflow:project:{project_id}", event, status)
+                                    for status in ("processing", "unsupported")])
+
     def test_rejects_invalid_token(self):
         with self.client.websocket_connect("/api/ws") as socket:
             socket.send_json({"token": "invalid"})

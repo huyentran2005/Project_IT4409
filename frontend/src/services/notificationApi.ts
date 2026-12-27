@@ -9,6 +9,8 @@ export interface AppNotification {
   taskKey: string | null
   taskTitle: string | null
   projectName: string | null
+  meetingId?: string | null
+  meetingDate?: string | null
   taskDeleted: boolean
   type: string
   title: string

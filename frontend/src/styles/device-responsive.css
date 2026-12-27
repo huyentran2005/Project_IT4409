@@ -153,10 +153,10 @@
   .timesheet-toolbar { align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
   .time-log-form { grid-template-columns: minmax(0, 1fr); }
   .time-log-form :is(.time-note, button) { grid-column: 1; }
-  .task-drawer .timesheet-entry:has(.entry-delete) { grid-template-columns: 1.875rem minmax(0, 1fr) 2.75rem; }
+  .task-drawer .timesheet-entry:has(.time-entry-actions) { grid-template-columns: 1.875rem minmax(0, 1fr) auto; }
   .task-drawer .timesheet-entry > div { min-width: 0; overflow-wrap: anywhere; }
   .task-drawer .timesheet-entry time { grid-column: 2; text-align: left; }
-  .task-drawer .timesheet-entry .entry-delete { grid-column: 3; grid-row: 1 / span 2; }
+  .task-drawer .time-entry-actions { grid-column: 3; grid-row: 1 / span 2; }
   .comment-form { grid-template-columns: 2rem minmax(0, 1fr); }
   .comment-form > button { grid-column: 2; justify-self: end; }
   .comment-list header { flex-wrap: wrap; gap: .375rem; }

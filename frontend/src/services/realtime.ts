@@ -8,6 +8,8 @@ export type RealtimeEvent =
   | { type: 'project.archive'; projectId: string; isArchived: boolean }
   | { type: 'board.changed'; projectId: string; taskId: string }
   | { type: 'timesheet.changed'; projectId: string; taskId: string }
+  | { type: 'meetings.changed' | 'documents.changed' | 'members.changed'; projectId: string }
+  | { type: 'project.access.changed' | 'project.access.revoked'; projectId: string }
   | { type: 'comment.added'; projectId: string; taskId: string; comment: TaskComment }
   | { type: 'comment.deleted'; projectId: string; taskId: string; commentId: string }
 

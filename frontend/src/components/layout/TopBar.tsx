@@ -1,10 +1,11 @@
 import { t } from '../../utils/i18n'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { getStoredUser } from '../../utils/session'
 import { NotificationMenu } from './NotificationMenu'
 import type { AppNotification } from '../../services/notificationApi'
+import { taskApi } from '../../services/taskApi'
 import type { Task } from '../../types/task'
 
 interface TopBarProps {
@@ -14,8 +15,7 @@ interface TopBarProps {
   onOpenProjects?: () => void
   query: string
   onQueryChange: (value: string) => void
-  tasks: Task[]
-  onSearch: (value: string) => Promise<void>
+  projectIds: ReadonlySet<string>
   onOpenTask: (task: Task) => void
   onCreate?: () => void
   onMenu: () => void
@@ -32,11 +32,11 @@ const highlightMatch = (value: string, query: string) => {
   return value.split(matcher).map((part, index) => index % 2 === 1 ? <mark key={`${part}-${index}`}>{part}</mark> : part)
 }
 
-export function TopBar({ notificationVersion, projectName, showProjectActions = true, onOpenProjects, query, onQueryChange, tasks, onSearch, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onSettings, onLogout, onOpenNotification }: TopBarProps) {
+export function TopBar({ notificationVersion, projectName, showProjectActions = true, onOpenProjects, query, onQueryChange, projectIds, onOpenTask, onCreate, onMenu, onToggleTheme, onProfile, onSettings, onLogout, onOpenNotification }: TopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const [searchFocused, setSearchFocused] = useState(false)
-  const [debouncedQuery, setDebouncedQuery] = useState(query)
+  const [searchResult, setSearchResult] = useState<{ query: string; tasks: Task[]; failed?: boolean } | null>(null)
   const [activeResult, setActiveResult] = useState(0)
   const displayUser = getStoredUser()
   useEffect(() => {
@@ -54,19 +54,24 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [accountOpen])
+  const searchQuery = query.trim()
+  const dropdownOpen = searchFocused && searchQuery.length > 0
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), 400)
-    return () => window.clearTimeout(timer)
-  }, [query])
-  useEffect(() => {
-    void onSearch(debouncedQuery)
-  }, [debouncedQuery, onSearch])
-  const results = useMemo(() => {
-    const normalized = debouncedQuery.trim().toLowerCase()
-    if (!normalized) return []
-    return tasks.filter((task) => `${task.key} ${task.title}`.toLowerCase().includes(normalized)).slice(0, 10)
-  }, [debouncedQuery, tasks])
-  const dropdownOpen = searchFocused && query.trim().length > 0
+    if (!dropdownOpen) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      taskApi.getAllTasks(searchQuery, controller.signal)
+        .then((tasks) => {
+          if (!controller.signal.aborted) setSearchResult({ query: searchQuery, tasks })
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearchResult({ query: searchQuery, tasks: [], failed: true })
+        })
+    }, 400)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [dropdownOpen, searchQuery])
+  const currentSearch = searchResult?.query === searchQuery ? searchResult : null
+  const results = currentSearch?.tasks.filter((task) => task.projectId && projectIds.has(task.projectId)).slice(0, 10) ?? []
   const chooseTask = (task: Task) => {
     onQueryChange('')
     setSearchFocused(false)
@@ -91,17 +96,19 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
     <header className="topbar">
       <button className="icon-button menu-button" onClick={onMenu} aria-label={t("Mở menu")}><Icon name="list" /></button>
       <div className="topbar__crumb">{showProjectActions && <>{onOpenProjects ? <button type="button" className="topbar__crumb-link" onClick={onOpenProjects} title="Quay lại danh sách tất cả dự án">Dự án</button> : <span>Dự án</span>}<Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
-      <div className="global-search-wrap">
+      <div className="global-search-wrap" onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
+      }}>
       <label className="global-search">
         <Icon name="search" size={18} />
-        <input value={query} onFocus={() => setSearchFocused(true)} onChange={(event) => { onQueryChange(event.target.value); setActiveResult(0) }} onKeyDown={handleSearchKeyDown} placeholder={t("Tìm mã hoặc tên task...")} role="combobox" aria-expanded={dropdownOpen} aria-controls="task-search-results" />
+        <input value={query} onFocus={() => setSearchFocused(true)} onChange={(event) => { if (event.target.value.trim() !== searchQuery) setSearchResult(null); onQueryChange(event.target.value); setActiveResult(0) }} onKeyDown={handleSearchKeyDown} placeholder={t("Tìm mã hoặc tên task...")} role="combobox" aria-expanded={dropdownOpen} aria-controls="task-search-results" />
         <kbd>⌘ K</kbd>
       </label>
       {dropdownOpen && <div className="task-search-results" id="task-search-results" role="listbox">
         {results.length ? results.map((task, index) => <button key={task.id} className={index === activeResult ? 'active' : ''} role="option" aria-selected={index === activeResult} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseTask(task)}>
           <span className="task-search-result__main"><strong>{highlightMatch(task.key, query)}</strong><span>{highlightMatch(task.title, query)}</span></span>
           <span className="task-search-result__meta"><span>{task.projectName ?? t("Dự án")}</span><span>{task.status === 'done' ? t("Hoàn thành") : task.status === 'in-progress' ? t("Đang làm") : task.status === 'review' ? t("Đang duyệt") : t("Cần làm")}</span></span>
-        </button>) : <p className="task-search-empty">{t("Không tìm thấy task")}</p>}
+        </button>) : <p className="task-search-empty" role="status">{!currentSearch ? t("Đang tìm…") : currentSearch.failed ? t("Không thể tìm công việc lúc này.") : t("Không tìm thấy task")}</p>}
       </div>}
       </div>
       <div className="topbar__actions">

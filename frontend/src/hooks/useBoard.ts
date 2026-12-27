@@ -7,12 +7,15 @@ import { connectRealtime } from '../services/realtime'
 import { taskApi } from '../services/taskApi'
 import { getTaskAssignees, type BoardData, type BoardFilter, type CreateProjectInput, type CreateTaskInput, type ProjectSummary, type Task, type TaskComment, type TaskPropertiesUpdate, type TaskStatus, type TimesheetEntry, type TimesheetInput, type UserSummary } from '../types/task'
 import { getStoredUser } from '../utils/session'
+import { DEFAULT_PROJECT_TIME_ZONE } from '../utils/date'
 
 const emptyBoard: BoardData = {
   project: {
     id: 'p-01',
     isOwner: false,
     isArchived: false,
+    canManageTasks: false,
+    timezone: DEFAULT_PROJECT_TIME_ZONE,
     key: '',
     name: 'Đang tải...',
     description: '',
@@ -28,57 +31,68 @@ const emptyBoard: BoardData = {
   ],
 }
 
-function withComment(task: Task, comment: TaskComment): Task {
-  if (task.commentItems.some((item) => item.id === comment.id)) return task
-  const commentItems = [...task.commentItems, comment].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  return { ...task, commentItems, comments: commentItems.length }
-}
-
-function withoutComment(task: Task, id: string): Task {
-  const commentItems = task.commentItems.filter((item) => item.id !== id)
-  return { ...task, commentItems, comments: commentItems.length }
-}
-
 function getActiveUser(): UserSummary {
   return getStoredUser()
 }
 
-export type TaskRealtimeKind = 'comment' | 'timesheet'
+type ProjectLoadFailure = { id: string; reason: 'forbidden' | 'missing' | 'unavailable' }
 
-/** onTaskEvent: gọi khi có bình luận/timesheet của một công việc thay đổi (qua websocket) để màn hình chi tiết tải lại. */
-export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?: (taskId: string, kind: TaskRealtimeKind) => void) {
-  const taskEventRef = useRef(onTaskEvent)
-  taskEventRef.current = onTaskEvent
+function projectFailureReason(error: unknown): ProjectLoadFailure['reason'] {
+  if (error instanceof ApiError && error.status === 403) return 'forbidden'
+  if (error instanceof ApiError && error.status === 404) return 'missing'
+  return 'unavailable'
+}
+
+export function useBoard(projectId: string | null, authenticated = true) {
   const [board, setBoard] = useState<BoardData>(emptyBoard)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [allTasks, setAllTasks] = useState<Task[]>([])
-  const boardCache = useRef<Record<string, BoardData>>({})
   const archiveRevision = useRef(0)
   const refreshActiveBoard = useRef<(id?: string) => void>(() => {})
+  const reloadProjects = useRef<() => void>(() => {})
   const [notificationVersion, setNotificationVersion] = useState(0)
+  const [connectionVersion, setConnectionVersion] = useState(0)
+  const [meetingVersion, setMeetingVersion] = useState(0)
+  const [documentVersion, setDocumentVersion] = useState(0)
+  const [memberVersion, setMemberVersion] = useState(0)
+  const [taskDetailVersions, setTaskDetailVersions] = useState<Record<string, number>>({})
+  const [remoteTimesheetVersion, setRemoteTimesheetVersion] = useState(0)
+  const invalidateTaskDetails = useCallback((taskId: string) => {
+    setTaskDetailVersions((versions) => ({ ...versions, [taskId]: (versions[taskId] ?? 0) + 1 }))
+  }, [])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<BoardFilter>('all')
-  const [loading, setLoading] = useState(true)
+  const [loadedRequest, setLoadedRequest] = useState<string | null>(null)
+  const [projectFailure, setProjectFailure] = useState<ProjectLoadFailure | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const loadedOnce = useRef(false)
+  const loading = projectId ? loadedRequest !== projectId : loadedRequest === null
+
+  const retryProjectLoad = () => {
+    setLoadedRequest(null)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   useEffect(() => {
     if (!authenticated || !getAccessToken()) return
     let active = true
+    let projectRequest = 0
 
     // Reconcile inactive projects too if an archive event was missed while offline.
     async function refreshProjects() {
+      const request = ++projectRequest
       const revision = archiveRevision.current
       const latest = await projectApi.listProjects().catch(() => null)
-      if (!active || !latest) return
+      if (!active || !latest || request !== projectRequest) return
       if (revision !== archiveRevision.current) {
         void refreshProjects()
         return
       }
-      for (const project of latest) {
-        const cached = boardCache.current[project.id]
-        if (cached && cached.project.isArchived !== project.isArchived) delete boardCache.current[project.id]
-      }
+      const projectIds = new Set(latest.map((project) => project.id))
       setProjects(latest)
+      setAllTasks((items) => items.filter((task) => !task.projectId || projectIds.has(task.projectId)))
     }
+    reloadProjects.current = refreshProjects
     void refreshProjects()
     window.addEventListener('focus', refreshProjects)
 
@@ -86,34 +100,58 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
       .then((tasks) => { if (active) setAllTasks(tasks) })
       .catch(() => {})
 
-    taskApi.getBoard(projectId)
+    return () => {
+      active = false
+      reloadProjects.current = () => {}
+      window.removeEventListener('focus', refreshProjects)
+    }
+  }, [authenticated])
+
+  useEffect(() => {
+    if (!authenticated || !getAccessToken() || (!projectId && loadedOnce.current)) return
+    let active = true
+    const requestedId = projectId ?? 'p-01'
+
+    taskApi.getBoard(requestedId)
       .then((nextBoard) => {
         if (!active) return
+        setProjectFailure(null)
         const columns = nextBoard.columns.length > 0
           ? nextBoard.columns
           : emptyBoard.columns.map((column) => ({ ...column, tasks: [] }))
         const loadedBoard = { ...nextBoard, columns }
-        boardCache.current[loadedBoard.project.id] = loadedBoard
         setBoard(loadedBoard)
         setProjects((current) => [
           loadedBoard.project,
           ...current.filter((item) => item.id !== loadedBoard.project.id),
         ])
+        const projectTasks = columns.flatMap((column) => column.tasks)
+        setAllTasks((items) => [...items.filter((item) => item.projectId !== loadedBoard.project.id), ...projectTasks])
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return
+        const reason = projectFailureReason(error)
+        if (projectId) setProjectFailure({ id: projectId, reason })
+        if (projectId && reason !== 'unavailable') {
+          archiveRevision.current++
+          setProjects((items) => items.filter((item) => item.id !== projectId))
+          setAllTasks((items) => items.filter((item) => item.projectId !== projectId))
+        }
         setBoard({
           ...emptyBoard,
           project: { ...emptyBoard.project, id: '', name: 'Chưa có dự án' },
         })
       })
-      .finally(() => { if (active) setLoading(false) })
+      .finally(() => {
+        if (!active) return
+        loadedOnce.current = true
+        setLoadedRequest(requestedId)
+      })
 
     return () => {
       active = false
-      window.removeEventListener('focus', refreshProjects)
     }
-  }, [projectId, authenticated])
+  }, [projectId, authenticated, loadAttempt])
 
   const withCalculatedProgress = (nextBoard: BoardData): BoardData => {
     const total = nextBoard.columns.reduce((sum, col) => sum + col.tasks.length, 0)
@@ -139,7 +177,6 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
 
   const applyArchive = useCallback((id: string, isArchived: boolean) => {
     archiveRevision.current++
-    delete boardCache.current[id]
     setProjects((items) => items.map((item) => item.id === id ? { ...item, isArchived } : item))
     setBoard((current) => current.project.id === id
       ? { ...current, project: { ...current.project, isArchived } }
@@ -153,6 +190,15 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
   }
 
   const activeProject = board.project.id === 'p-01' ? null : board.project.id || null
+  const clearProjectAccess = useCallback((id: string, reason: 'forbidden' | 'missing') => {
+    archiveRevision.current++
+    setProjects((items) => items.filter((item) => item.id !== id))
+    setAllTasks((items) => items.filter((item) => item.projectId !== id))
+    setBoard((current) => current.project.id === id
+      ? { ...emptyBoard, project: { ...emptyBoard.project, id: '', name: 'Chưa có dự án' } }
+      : current)
+    setProjectFailure((current) => current && current.id !== id ? current : { id, reason })
+  }, [])
   useEffect(() => {
     if (!authenticated) return
     let active = true
@@ -171,14 +217,17 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
           dirty = false
           const latest = await taskApi.getBoard(activeProject)
           if (!active || dirty) continue
-          boardCache.current[activeProject] = latest
           setBoard((current) => current.project.id === activeProject ? latest : current)
           setProjects((items) => items.map((item) => item.id === activeProject ? latest.project : item))
           const projectTasks = latest.columns.flatMap((column) => column.tasks)
           setAllTasks((items) => [...items.filter((item) => item.projectId !== activeProject), ...projectTasks])
         }
       } catch (error) {
-        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return
+        if (error instanceof ApiError && [403, 404].includes(error.status)) {
+          if (active) clearProjectAccess(activeProject, error.status === 403 ? 'forbidden' : 'missing')
+          return
+        }
+        if (error instanceof ApiError && error.status === 401) return
         if (active) retry = window.setTimeout(refreshBoard, 5000)
       } finally {
         fetching = false
@@ -186,7 +235,11 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
     }
 
     refreshActiveBoard.current = (id) => { if (id === activeProject) void refreshBoard() }
-    window.addEventListener('focus', refreshBoard)
+    function refreshActiveViews() {
+      setConnectionVersion((version) => version + 1)
+      void refreshBoard()
+    }
+    window.addEventListener('focus', refreshActiveViews)
     const disconnect = connectRealtime(activeProject, (event) => {
       if (event.type === 'project.archive') {
         applyArchive(event.projectId, event.isArchived)
@@ -194,32 +247,51 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
       }
       if (event.type === 'ready' || event.type === 'notifications.changed') {
         setNotificationVersion((value) => value + 1)
-        if (event.type === 'ready') void refreshBoard()
+        if (event.type === 'ready') {
+          reloadProjects.current()
+          refreshActiveViews()
+        }
+        return
+      }
+      if (event.type === 'project.access.revoked') {
+        if (event.projectId === activeProject) active = false
+        clearProjectAccess(event.projectId, 'forbidden')
+        reloadProjects.current()
+        return
+      }
+      if (event.type === 'project.access.changed') {
+        archiveRevision.current++
+        reloadProjects.current()
         return
       }
       if (event.projectId !== activeProject) return
-      if (event.type === 'board.changed') {
+      if (event.type === 'meetings.changed') {
+        setMeetingVersion((version) => version + 1)
+      } else if (event.type === 'documents.changed') {
+        setDocumentVersion((version) => version + 1)
+      } else if (event.type === 'members.changed') {
+        setMemberVersion((version) => version + 1)
         void refreshBoard()
       } else if (event.type === 'timesheet.changed') {
-        // Tổng giờ của công việc (loggedMinutes) nằm trong snapshot bảng; chi tiết do màn hình công việc tự tải lại.
+        setRemoteTimesheetVersion((version) => version + 1)
+        invalidateTaskDetails(event.taskId)
         void refreshBoard()
-        taskEventRef.current?.(event.taskId, 'timesheet')
-      } else {
-        // A snapshot started before this comment may still be in flight.
-        dirty = fetching
-        updateTask(event.taskId, (task) => event.type === 'comment.added'
-          ? withComment(task, event.comment) : withoutComment(task, event.commentId))
-        taskEventRef.current?.(event.taskId, 'comment')
+      } else if (event.type === 'board.changed') {
+        invalidateTaskDetails(event.taskId)
+        void refreshBoard()
+      } else if (event.type === 'comment.added' || event.type === 'comment.deleted') {
+        invalidateTaskDetails(event.taskId)
+        void refreshBoard()
       }
     })
     return () => {
       active = false
       window.clearTimeout(retry)
       refreshActiveBoard.current = () => {}
-      window.removeEventListener('focus', refreshBoard)
+      window.removeEventListener('focus', refreshActiveViews)
       disconnect()
     }
-  }, [activeProject, authenticated, applyArchive, updateTask])
+  }, [activeProject, authenticated, applyArchive, clearProjectAccess, invalidateTaskDetails])
   const moveTask = (taskId: string, nextStatus: TaskStatus, reviewer?: UserSummary, properties?: TaskPropertiesUpdate) => {
     const original = board.columns.flatMap((column) => column.tasks).find((task) => task.id === taskId)
     setBoard((current) => {
@@ -296,59 +368,22 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
   }
 
   const resetBoard = useCallback(() => {
-    boardCache.current = {}
     setBoard(emptyBoard)
     setProjects([])
     setAllTasks([])
     setNotificationVersion(0)
-    setLoading(true)
+    setTaskDetailVersions({})
+    setRemoteTimesheetVersion(0)
+    setProjectFailure(null)
+    loadedOnce.current = false
+    setLoadedRequest(null)
   }, [])
-
-  const loadProject = useCallback(async (nextProjectId: string) => {
-    const nextBoard = await taskApi.getBoard(nextProjectId)
-    const columns = nextBoard.columns.length > 0
-      ? nextBoard.columns
-      : emptyBoard.columns.map((column) => ({ ...column, tasks: [] }))
-    const loadedBoard = { ...nextBoard, columns }
-    boardCache.current[loadedBoard.project.id] = loadedBoard
-    setBoard(loadedBoard)
-    setProjects((current) => [...current.filter((item) => item.id !== loadedBoard.project.id), loadedBoard.project])
-    const projectTasks = loadedBoard.columns.flatMap((column) => column.tasks)
-    setAllTasks((items) => [...items.filter((item) => item.projectId !== loadedBoard.project.id), ...projectTasks])
-    return loadedBoard
-  }, [])
-
-  const selectProject = (nextProjectId: string) => {
-    if (nextProjectId === board.project.id) return
-    boardCache.current[board.project.id] = board
-    const cachedBoard = boardCache.current[nextProjectId]
-    if (cachedBoard) {
-      setBoard(cachedBoard)
-      return
-    }
-    setLoading(true)
-    loadProject(nextProjectId)
-      .finally(() => setLoading(false))
-  }
 
   const createProject = async (input: CreateProjectInput) => {
     const project: ProjectSummary = await projectApi.createProject(input)
     archiveRevision.current++
-    const newBoard: BoardData = {
-      project,
-      columns: [
-        { id: 'backlog', title: 'Cần làm', accent: '#64748b', tasks: [] },
-        { id: 'in-progress', title: 'Đang làm', accent: '#2563eb', tasks: [] },
-        { id: 'review', title: 'Đang duyệt', accent: '#d97706', tasks: [] },
-        { id: 'done', title: 'Hoàn thành', accent: '#0f9f8f', tasks: [] },
-      ],
-    }
-    if (board.project.id) {
-      boardCache.current[board.project.id] = board
-    }
-    boardCache.current[project.id] = newBoard
     setProjects((current) => [...current.filter((item) => item.id !== project.id), project])
-    setBoard(newBoard)
+    return project
   }
 
   const addTask = async (input: CreateTaskInput) => {
@@ -388,37 +423,31 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
     }))
   }, [])
 
+  const refreshTaskAfterMutation = (taskId: string) => {
+    invalidateTaskDetails(taskId)
+    refreshActiveBoard.current(activeProject ?? undefined)
+  }
   const logTime = async (taskId: string, input: TimesheetInput): Promise<TimesheetEntry> => {
     const entry = await taskApi.logTime(taskId, input)
-    updateTask(taskId, (task) => ({
-      ...task,
-      timesheets: [entry, ...task.timesheets.filter((item) => item.id !== entry.id)],
-      loggedMinutes: task.loggedMinutes + entry.minutes,
-      loggedByUser: { ...task.loggedByUser, [entry.user.id]: (task.loggedByUser[entry.user.id] ?? 0) + entry.minutes },
-    }))
+    refreshTaskAfterMutation(taskId)
     return entry
+  }
+  const editTimesheet = async (taskId: string, entryId: string, input: TimesheetInput) => {
+    await taskApi.updateTimesheet(entryId, input)
+    refreshTaskAfterMutation(taskId)
   }
   const removeTimesheet = async (taskId: string, entryId: string) => {
     await taskApi.deleteTimesheet(entryId)
-    updateTask(taskId, (task) => {
-      const removed = task.timesheets.find((entry) => entry.id === entryId)
-      if (!removed) return task
-      return {
-        ...task,
-        timesheets: task.timesheets.filter((entry) => entry.id !== entryId),
-        loggedMinutes: Math.max(task.loggedMinutes - removed.minutes, 0),
-        loggedByUser: { ...task.loggedByUser, [removed.user.id]: Math.max((task.loggedByUser[removed.user.id] ?? 0) - removed.minutes, 0) },
-      }
-    })
+    refreshTaskAfterMutation(taskId)
   }
   const addComment = async (taskId: string, body: string, mentionIds: string[] = []): Promise<TaskComment> => {
     const comment = await taskApi.addComment(taskId, body, mentionIds)
-    updateTask(taskId, (task) => withComment(task, comment))
+    refreshTaskAfterMutation(taskId)
     return comment
   }
   const removeComment = async (taskId: string, commentId: string) => {
     await taskApi.deleteComment(commentId)
-    updateTask(taskId, (task) => withoutComment(task, commentId))
+    refreshTaskAfterMutation(taskId)
   }
   const updateReviewer = async (taskId: string, reviewer: UserSummary) => {
     const saved = await taskApi.setReviewer(taskId, reviewer.id)
@@ -451,5 +480,5 @@ export function useBoard(projectId = 'p-01', authenticated = true, onTaskEvent?:
 
   const refreshProject = (projectId: string) => refreshActiveBoard.current(projectId)
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, refreshProject, resetBoard, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion }
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, projectFailure, retryProjectLoad, refreshProject, resetBoard, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, editTimesheet, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, taskDetailVersions, remoteTimesheetVersion }
 }

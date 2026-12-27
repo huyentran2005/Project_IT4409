@@ -11,6 +11,7 @@ interface AuthPageProps {
   /** Token từ liên kết email đặt lại mật khẩu; có giá trị thì mở thẳng form đặt mật khẩu mới. */
   resetToken?: string | null
   onResetDone?: () => void
+  onResetCancel?: () => void
   fromInvitation?: boolean
   onAuthenticate: (data: { mode: AuthMode; name?: string; email: string; phone?: string; password: string }) => Promise<void>
   onSso: (provider: SsoProvider) => void
@@ -24,7 +25,7 @@ function GithubMark() {
   return <span className="sso-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .7A11.5 11.5 0 0 0 8.4 23c.6.1.8-.3.8-.6v-2.2c-3.4.7-4.1-1.4-4.1-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8-.8c1.9 0 3.9.3 5.8.8 2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.8 5.5-5.5 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .7Z"/></svg></span>
 }
 
-export function AuthPage({ initialMode = 'login', resetToken, onResetDone, onAuthenticate, onSso, fromInvitation = false }: AuthPageProps) {
+export function AuthPage({ initialMode = 'login', resetToken, onResetDone, onResetCancel, onAuthenticate, onSso, fromInvitation = false }: AuthPageProps) {
   const [view, setView] = useState<AuthView>(resetToken ? 'reset' : initialMode)
   const mode: AuthMode = view === 'register' ? 'register' : 'login'
   const setMode = (next: AuthMode) => setView(next)
@@ -119,7 +120,7 @@ export function AuthPage({ initialMode = 'login', resetToken, onResetDone, onAut
           <p>{t("Nhập email tài khoản, chúng tôi sẽ gửi liên kết để bạn đặt mật khẩu mới.")}</p>
         </header>
         {emailSent
-          ? <p className="auth-notice" role="status">{t("Một liên kết đặt lại mật khẩu vừa được gửi. Hãy kiểm tra hộp thư (kể cả mục Spam). Liên kết có hiệu lực 30 phút.")}</p>
+          ? <p className="auth-notice" role="status">{t("Nếu email đã đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu. Hãy kiểm tra hộp thư, kể cả mục Spam.")}</p>
           : <form onSubmit={submitForgot}>
             <label>Email<div className="auth-input"><Icon name="mail" size={20} /><input name="email" required type="email" placeholder="email@example.com" autoComplete="email" autoFocus /></div></label>
             {error && <p className="auth-error" role="alert">{error}</p>}
@@ -138,7 +139,7 @@ export function AuthPage({ initialMode = 'login', resetToken, onResetDone, onAut
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="auth-submit" disabled={submitting} type="submit">{submitting ? t("Đang xử lý...") : t("Đặt lại mật khẩu")}</button>
         </form>
-        <footer><button type="button" onClick={() => { onResetDone?.(); goTo('login') }}>{t("Quay lại đăng nhập")}</button></footer>
+        <footer><button type="button" onClick={() => { onResetCancel?.(); goTo('login') }}>{t("Quay lại đăng nhập")}</button></footer>
       </>}
       {(view === 'login' || view === 'register') && <>
       <header>

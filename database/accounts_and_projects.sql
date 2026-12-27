@@ -73,7 +73,7 @@ CREATE TABLE projects (
     CHECK (key ~ '^[A-Za-z0-9]{1,8}$'),
     CHECK (btrim(description) <> '')
 );
-CREATE UNIQUE INDEX uq_projects_key_active ON projects (upper(key)) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_projects_owner_key_active ON projects (owner_id, upper(key)) WHERE deleted_at IS NULL;
 
 CREATE TABLE permissions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

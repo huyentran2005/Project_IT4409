@@ -18,6 +18,7 @@ from app.models.project import Project
 from app.models.project_role import ProjectRole
 from app.models.user import User
 from app.services.project_service import PROJECT_CLOSED
+from app.services.realtime import commit_events, project_access_event, project_change
 from app.schemas.project_member import (
     AcceptInvitationResponse,
     InvitationAccountStatus,
@@ -454,7 +455,11 @@ def accept_invitation(
     invitation.accepted_at = now
 
     try:
-        db.commit()
+        commit_events(
+            db,
+            project_change(invitation.project_id, "members.changed"),
+            project_access_event(current_user.id, invitation.project_id),
+        )
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(

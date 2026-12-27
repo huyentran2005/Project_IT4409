@@ -2,12 +2,12 @@ import type { BoardData, CreateTaskInput, Task, TaskComment, TaskPropertiesUpdat
 import { apiRequest } from './apiClient'
 
 export const taskApi = {
-  getAllTasks(search?: string) {
+  getAllTasks(search?: string, signal?: AbortSignal) {
     const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
-    return apiRequest<Task[]>(`/api/tasks${query}`)
+    return apiRequest<Task[]>(`/api/tasks${query}`, { signal })
   },
-  getTask(taskId: string) {
-    return apiRequest<Task>(`/api/tasks/${taskId}`)
+  getTask(taskId: string, signal?: AbortSignal) {
+    return apiRequest<Task>(`/api/tasks/${taskId}`, { signal })
   },
   getBoard(projectId: string) {
     return apiRequest<BoardData>(`/api/projects/${projectId}/board`)
@@ -54,6 +54,11 @@ export const taskApi = {
     return apiRequest<TimesheetEntry>(`/api/tasks/${taskId}/timesheets`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  },
+  updateTimesheet(entryId: string, payload: TimesheetInput) {
+    return apiRequest<TimesheetEntry>(`/api/timesheets/${entryId}`, {
+      method: 'PATCH', body: JSON.stringify(payload),
     })
   },
   deleteTimesheet(entryId: string) {

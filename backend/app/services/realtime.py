@@ -16,10 +16,16 @@ def inbox_event(user_id):
     return f"taskflow:inbox:{user_id}", {"type": "notifications.changed"}
 
 
+def project_change(project_id, kind, **fields):
+    return f"taskflow:project:{project_id}", {"type": kind, "projectId": str(project_id), **fields}
+
+
+def project_access_event(user_id, project_id, kind="project.access.changed"):
+    return f"taskflow:inbox:{user_id}", {"type": kind, "projectId": str(project_id)}
+
+
 def project_event(task, kind="board.changed", **fields):
-    return f"taskflow:project:{task.project_id}", {
-        "type": kind, "projectId": str(task.project_id), "taskId": str(task.id), **fields,
-    }
+    return project_change(task.project_id, kind, taskId=str(task.id), **fields)
 
 
 def commit_events(db: Session, *events):

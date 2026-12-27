@@ -2,6 +2,7 @@
 
 Chạy:  docker compose exec backend python -m unittest tests/test_collaboration.py -v
 """
+import json
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
@@ -110,6 +111,33 @@ class CollaborationApiTestCase(unittest.TestCase):
             headers=self._h("member"),
         )
         self.assertEqual(too_many.status_code, 422)
+
+    def test_timesheet_edits_update_totals_and_publish_only_to_its_project(self):
+        payload = {"date": date.today().isoformat(), "hours": 1, "note": "Review"}
+        task_url = f"/api/tasks/{self.task_id}"
+        project_id = str(self.seeded["project"].id)
+        with patch("app.services.realtime.publisher") as publisher:
+            publish = publisher.pipeline.return_value.__enter__.return_value.publish
+            created = self.client.post(task_url + "/timesheets", json=payload, headers=self._h("member"))
+            self.assertEqual(created.status_code, 201, created.text)
+            url = f"/api/timesheets/{created.json()['id']}"
+            changed = {**payload, "hours": 2, "note": "Follow-up"}
+            self.assertEqual(self.client.patch(url, json=changed, headers=self._h("owner")).status_code, 403)
+            self.assertEqual(self.client.patch(url, json=changed, headers=self._h("outsider")).status_code, 403)
+            updated = self.client.patch(url, json=changed, headers=self._h("member"))
+            self.assertEqual(updated.status_code, 200, updated.text)
+            self.assertEqual(updated.json()["minutes"], 120)
+            detail = self.client.get(task_url, headers=self._h("viewer")).json()
+            self.assertEqual(detail["loggedMinutes"], 120)
+            self.assertEqual(detail["timesheets"][0]["note"], "Follow-up")
+            self.assertEqual(self.client.delete(url, headers=self._h("member")).status_code, 204)
+            self.assertEqual(self.client.get(task_url, headers=self._h("viewer")).json()["loggedMinutes"], 0)
+
+        events = [(call.args[0], json.loads(call.args[1])) for call in publish.call_args_list]
+        changes = [(channel, data) for channel, data in events if data["type"] == "timesheet.changed"]
+        self.assertEqual(changes, [(f"taskflow:project:{project_id}", {
+            "type": "timesheet.changed", "projectId": project_id, "taskId": self.task_id,
+        })] * 3)
 
     def test_log_time_permissions(self):
         body = {"date": date.today().isoformat(), "hours": 1}

@@ -2,6 +2,7 @@
 
   GET    /api/tasks/{task_id}/timesheets        danh sách giờ làm của task
   POST   /api/tasks/{task_id}/timesheets        ghi nhận giờ (task.manage)
+  PATCH  /api/timesheets/{entry_id}             sửa bản ghi (tác giả có task.manage)
   DELETE /api/timesheets/{entry_id}             xóa bản ghi (tác giả/chủ dự án)
   GET    /api/timesheets                        nhật ký giờ làm của tôi (lọc ngày, OT, dự án)
   GET    /api/timesheets/summary                số liệu Dashboard (giờ tuần này, ngày thiếu log)
@@ -94,6 +95,21 @@ def create_task_timesheet(
 ):
     try:
         return svc.create_time_entry(db, task_id=task_id, user=user, payload=payload, client_ip=_ip(request))
+    except TaskServiceError as exc:
+        db.rollback()
+        raise _http(exc)
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.patch("/timesheets/{entry_id}", response_model=TimesheetEntrySchema)
+def edit_timesheet(
+    entry_id: uuid.UUID, payload: TimesheetCreate, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    try:
+        return svc.update_time_entry(db, entry_id=entry_id, user=user, payload=payload, client_ip=_ip(request))
     except TaskServiceError as exc:
         db.rollback()
         raise _http(exc)
