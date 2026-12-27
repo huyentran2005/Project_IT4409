@@ -244,7 +244,7 @@ def update_meeting(
     events = []
     message = describe_meeting_notification(changes, merged)
     if message:  # chỉ báo khi đổi lịch / link / địa điểm
-        events = notify_meeting(db, meeting, access.user, "meeting_updated", message, _project_name(db, meeting))
+        events = notify_meeting(db, meeting, access.user, "meeting_updated", message, _project_name(db, meeting), merged["date"])
     commit_events(db, project_change(access.project_id, "meetings.changed"), *events)
     db.refresh(meeting)
     return _meeting_out(meeting, access.timezone)
@@ -277,7 +277,8 @@ def cancel_meeting(
     meeting.cancelled_at = datetime.now(timezone.utc)
     _log_activity(db, access, "meeting", meeting.id, "deleted", f"đã hủy meeting · {meeting.title}")
     events = notify_meeting(db, meeting, access.user, "meeting_cancelled",
-                            f"đã hủy meeting “{meeting.title}”", _project_name(db, meeting))
+                            f"đã hủy meeting “{meeting.title}”", _project_name(db, meeting),
+                            _meeting_out(meeting, access.timezone).date)
     commit_events(db, project_change(access.project_id, "meetings.changed"), *events)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

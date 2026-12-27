@@ -121,7 +121,7 @@ def notify_mentions(db: Session, task: Task, actor: User, user_ids) -> set[uuid.
 
 
 def notify_meeting(db: Session, meeting: Meeting, actor: User, kind: str, message: str,
-                   project_name: str) -> list:
+                   project_name: str, meeting_date: str) -> list:
     """Thông báo cho người tham dự meeting (trừ người thao tác); không commit riêng.
 
     kind: "meeting_updated" | "meeting_cancelled". Chỉ gửi cho thành viên đang hoạt động,
@@ -139,7 +139,8 @@ def notify_meeting(db: Session, meeting: Meeting, actor: User, kind: str, messag
         db.add(Notification(
             user_id=user.id, project_id=meeting.project_id, actor_id=actor.id, type=kind,
             title=f"{actor.full_name} {message}"[:200],
-            payload={"meetingId": str(meeting.id), "meetingTitle": meeting.title, "projectName": project_name},
+            payload={"meetingId": str(meeting.id), "meetingTitle": meeting.title,
+                     "meetingDate": meeting_date, "projectName": project_name},
         ))
     return [inbox_event(user.id) for user in users]
 
@@ -304,7 +305,7 @@ def process_upcoming_deadline_notifications(
         for user, setting, task, key, end_iso, cutoff_iso in pending_emails:
             task_id_str = str(task.id)
             deadline_display = f"23:59 ngày {task.end_date.strftime('%d/%m/%Y')}"
-            task_url = f"{frontend_base}/?projectId={task.project_id}&taskId={task.id}"
+            task_url = f"{frontend_base}/projects/{task.project_id}?taskId={task.id}"
             try:
                 send_task_deadline_email(
                     recipient=user.email,

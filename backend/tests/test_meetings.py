@@ -57,6 +57,7 @@ class MeetingTests(TaskApiFixture):
         self.assertEqual(len(notifications), 1)
         self.assertEqual(notifications[0].user_id, self.seeded["member"].id)
         self.assertEqual(notifications[0].payload["meetingId"], str(self.meeting.id))
+        self.assertEqual(notifications[0].payload["meetingDate"], "2026-12-12")
 
     def test_api_cancel_and_retry_notify_only_once(self):
         routes = [r for r in router.routes if getattr(r, "path", "") ==
@@ -66,6 +67,11 @@ class MeetingTests(TaskApiFixture):
             response = self.client.delete(self.url, headers=self.headers)
             self.assertEqual(response.status_code, 204, response.text)
         self.assert_cancelled_once()
+        response = self.client.get("/api/notifications", headers=_auth_headers(self.seeded["member"]))
+        self.assertEqual(response.status_code, 200, response.text)
+        item, = response.json()["items"]
+        self.assertEqual(item["meetingId"], str(self.meeting.id))
+        self.assertEqual(item["meetingDate"], "2026-12-12")
         publish = self.publisher.pipeline.return_value.__enter__.return_value.publish
         channel = f"taskflow:project:{self.project.id}"
         self.assertEqual([json.loads(call.args[1]) for call in publish.call_args_list if call.args[0] == channel], [
