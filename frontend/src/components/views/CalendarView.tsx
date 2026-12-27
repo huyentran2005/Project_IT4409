@@ -1,12 +1,30 @@
 import { getWeekdayLabels, t } from '../../utils/i18n'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../types/task'
 import type { Meeting } from '../../types/meeting'
 import { Icon } from '../ui/Icon'
+import { DEFAULT_PROJECT_TIME_ZONE, localDateKey, projectDateTime } from '../../utils/date'
 
-export function CalendarView({ tasks, meetings, onOpenTask, onEditMeeting }: { tasks: Task[]; meetings: Meeting[]; onOpenTask: (task: Task) => void; onEditMeeting?: (meeting: Meeting) => void }) {
-  const today = new Date()
-  const [visibleMonth, setVisibleMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
+interface CalendarViewProps {
+  tasks: Task[]
+  meetings: Meeting[]
+  timeZone: string
+  focusedDate?: string
+  focusedMeetingId?: string
+  onOpenTask: (task: Task) => void
+  onEditMeeting?: (meeting: Meeting) => void
+}
+
+export function CalendarView({ tasks, meetings, timeZone, focusedDate, focusedMeetingId, onOpenTask, onEditMeeting }: CalendarViewProps) {
+  const today = new Date(`${projectDateTime(timeZone || DEFAULT_PROJECT_TIME_ZONE).date}T00:00:00`)
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const initial = focusedDate ? new Date(`${focusedDate}T00:00:00`) : today
+    return new Date(initial.getFullYear(), initial.getMonth(), 1)
+  })
+  const focusedDay = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    focusedDay.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [focusedDate, focusedMeetingId])
   const year = visibleMonth.getFullYear()
   const month = visibleMonth.getMonth()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
@@ -48,7 +66,24 @@ export function CalendarView({ tasks, meetings, onOpenTask, onEditMeeting }: { t
       </header>
       <div className="calendar-grid">
         {getWeekdayLabels().map((day) => <strong className="calendar-weekday" key={day}>{day}</strong>)}
-        {cells.map((day, index) => <div className={`calendar-day ${day && isToday(day) ? 'calendar-day--today' : ''}`} key={index}>{day && <><time>{day}</time>{meetingsForDay(day).map((meeting) => <div className="calendar-meeting-row" key={meeting.id}><a className="calendar-meeting" href={meeting.meetingUrl} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}><Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}</a>{onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}</div>)}{tasksForDay(day).slice(0, 3).map((task) => <button className={`calendar-task calendar-task--${task.status}`} onClick={() => onOpenTask(task)} key={task.id}><span>{task.key}</span>{task.title}</button>)}</>}</div>)}
+        {cells.map((day, index) => {
+          const date = day ? localDateKey(new Date(year, month, day)) : undefined
+          const focused = Boolean(date && date === focusedDate)
+          return (
+            <div key={index} ref={focused ? focusedDay : undefined} className={`calendar-day${day && isToday(day) ? ' calendar-day--today' : ''}${focused ? ' calendar-day--focused' : ''}`}>
+              {day && <>
+                <time dateTime={date}>{day}</time>
+                {meetingsForDay(day).map((meeting) => <div className="calendar-meeting-row" key={meeting.id}>
+                  <a className={`calendar-meeting${meeting.id === focusedMeetingId ? ' calendar-meeting--focused' : ''}`} href={meeting.meetingUrl} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}>
+                    <Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}
+                  </a>
+                  {onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}
+                </div>)}
+                {tasksForDay(day).slice(0, 3).map((task) => <button className={`calendar-task calendar-task--${task.status}`} onClick={() => onOpenTask(task)} key={task.id}><span>{task.key}</span>{task.title}</button>)}
+              </>}
+            </div>
+          )
+        })}
       </div>
     </section>
   )

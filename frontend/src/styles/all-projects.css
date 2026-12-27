@@ -64,6 +64,9 @@
 
 .all-projects-empty { display: grid; justify-items: center; gap: 14px; padding: 60px 20px; border: 1px dashed var(--border); border-radius: 16px; background: var(--surface); color: var(--muted); }
 .all-projects-empty p { margin: 0; }
+.project-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.project-task-link-status { padding: 12px 24px; color: var(--muted); text-align: center; }
+.project-task-link-status p { margin: 0 0 8px; }
 
 .topbar__crumb-link { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .topbar__crumb-link:hover { color: var(--primary); text-decoration: underline; }

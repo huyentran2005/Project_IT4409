@@ -1,15 +1,11 @@
 import { t } from '../../utils/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectSummary, Task, TimesheetInput } from '../../types/task'
+import { localDateKey } from '../../utils/date'
 import { normalizeText } from '../../utils/text'
 import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
 import { useDrawerResize } from '../../hooks/useDrawerResize'
-
-const todayKey = () => {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
 
 interface LogTimeDrawerProps {
   projects: ProjectSummary[]
@@ -30,7 +26,7 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
   const [taskQuery, setTaskQuery] = useState(defaultTask ? `${defaultTask.key} · ${defaultTask.title}` : '')
   const [listOpen, setListOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
-  const [date, setDate] = useState(todayKey)
+  const [date, setDate] = useState(localDateKey)
   const [hours, setHours] = useState('')
   const [overtime, setOvertime] = useState(false)
   const [note, setNote] = useState('')
@@ -104,25 +100,25 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
         <header className="timelog-drawer__header"><button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button><h2>{t("Thêm bản ghi timesheet")}</h2></header>
         <form className="timelog-form" onSubmit={submit}>
           <label>{t("Dự án")} <b>*</b>
-            <SelectDropdown value={projectId} onChange={changeProject} ariaLabel={t("Chọn dự án")} placeholder={t("— Chọn dự án —")} options={[{ value: '', label: t("— Chọn dự án —") }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
+            <SelectDropdown value={projectOpen ? projectId : ''} onChange={changeProject} ariaLabel={t("Chọn dự án")} placeholder={t("— Chọn dự án —")} options={[{ value: '', label: t("— Chọn dự án —") }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           </label>
           <div className="timelog-field">
             <span className="timelog-label">{t("Ghi giờ cho công việc")} <b>*</b></span>
             <div className="task-combobox" ref={combo}>
               <input
-                value={taskQuery}
+                value={projectOpen ? taskQuery : ''}
                 disabled={!projectOpen}
-                placeholder={projectId ? t("Gõ để tìm công việc…") : t("Chọn dự án trước")}
+                placeholder={projectOpen ? t("Gõ để tìm công việc…") : t("Chọn dự án trước")}
                 onChange={(event) => { setTaskQuery(event.target.value); setTaskId(''); setListOpen(true); setHighlight(0) }}
                 onFocus={() => setListOpen(true)}
                 onKeyDown={onTaskKey}
                 role="combobox"
-                aria-expanded={listOpen}
+                aria-expanded={listOpen && projectOpen}
                 aria-controls="timelog-task-list"
                 aria-autocomplete="list"
               />
               <i className="task-combobox__caret" aria-hidden />
-              {listOpen && projectId && (
+              {listOpen && projectOpen && (
                 <ul id="timelog-task-list" role="listbox">
                   {matches.map((task, index) => (
                     <li key={task.id} role="option" aria-selected={task.id === taskId} className={index === highlight ? 'active' : ''}
@@ -141,7 +137,9 @@ export function LogTimeDrawer({ projects, tasks, defaultProjectId, defaultTaskId
           </div>
           <label className="timelog-ot"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} /><span><strong>{t("Giờ OT")}</strong><small>{t("Làm ngoài giờ hành chính hoặc cuối tuần. Giờ OT không tính vào cảnh báo quá 8h/ngày.")}</small></span></label>
           <label>{t("Ghi chú")}<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} placeholder="VD: Debug callback, review PR…" /></label>
-          {error && <p className="auth-error" role="alert">{error}</p>}
+          {projectId && !projectOpen
+            ? <p className="auth-error" role="alert">{t("Bạn không còn quyền ghi giờ trong dự án đã chọn.")}</p>
+            : error && <p className="auth-error" role="alert">{error}</p>}
           <footer className="timelog-form__actions"><button type="button" className="text-button" onClick={onClose}>{t("Hủy")}</button><button className="primary-button" type="submit" disabled={!valid || submitting}>{submitting ? t("Đang ghi...") : t("Ghi nhận")}</button></footer>
         </form>
       </aside>

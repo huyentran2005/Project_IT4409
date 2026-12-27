@@ -5,6 +5,7 @@ import type { Meeting, MeetingDraft } from '../types/meeting'
 import type { ProjectDocument } from '../types/project'
 import { meetingApi } from '../services/meetingApi'
 import { projectApi } from '../services/projectApi'
+import type { ProjectLocation, ProjectView } from '../utils/navigation'
 import { BoardColumn } from '../components/board/BoardColumn'
 import { CreateMeetingModal } from '../components/meetings/CreateMeetingModal'
 import { ProjectArchiveButton } from '../components/projects/ProjectArchiveButton'
@@ -19,7 +20,13 @@ import { Icon } from '../components/ui/Icon'
 import { ProjectChatWidget } from '../components/chat/ProjectChatWidget'
 
 interface BoardPageProps {
+  projectLocation?: ProjectLocation
+  onViewChange: (view: ProjectView, options?: ProjectLocation) => void
   chatSettingsVersion: number
+  connectionVersion: number
+  meetingVersion: number
+  documentVersion: number
+  memberVersion: number
   board: BoardData
   columns: BoardData['columns']
   filter: BoardFilter
@@ -38,63 +45,77 @@ const filters: { id: BoardFilter; label: string }[] = [
   { id: 'priority', label: 'Ưu tiên cao' }, { id: 'due-soon', label: 'Sắp đến hạn' },
 ]
 
-type ProjectView = 'board' | 'list' | 'calendar' | 'progress' | 'activity' | 'evaluation'
+function formatMeetingDate(date: string): string {
+  return new Intl.DateTimeFormat(getLocale()).format(new Date(`${date}T00:00:00`))
+}
 
-export function BoardPage({ board, onArchive, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion, onTasksChanged }: BoardPageProps) {
+export function BoardPage({ board, projectLocation, onViewChange, onArchive, columns, filter, onFilter, onOpenTask, onMoveTask, onDeleteTask, onCreate, onMembersChange, chatSettingsVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, onTasksChanged }: BoardPageProps) {
   const readOnly = board.project.isArchived
+  const canManageTasks = !readOnly && board.project.canManageTasks !== false
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [meetingOpen, setMeetingOpen] = useState(false)
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null)
   const [meetingNotice, setMeetingNotice] = useState('')
-  const [activeView, setActiveView] = useState<ProjectView>('board')
+  const activeView = projectLocation?.view ?? 'board'
   const [meetings, setMeetings] = useState<Meeting[]>([])
-  const [meetingVersion, setMeetingVersion] = useState(0)
+  const [localMeetingVersion, setLocalMeetingVersion] = useState(0)
+  const [localDocumentVersion, setLocalDocumentVersion] = useState(0)
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
+  const focusedMeeting = meetings.find((meeting) => meeting.id === projectLocation?.meetingId)
+  const calendarDate = focusedMeeting?.date ?? projectLocation?.date
   const [filtersOpen, setFiltersOpen] = useState(false)
   const total = board.columns.reduce((sum, column) => sum + column.tasks.length, 0)
   const done = board.columns.find((column) => column.id === 'done')?.tasks.length ?? 0
   const visibleTasks = columns.flatMap((column) => column.tasks)
   useEffect(() => {
+    if (activeView !== 'calendar') return
     let active = true
     meetingApi.list(board.project.id)
       .then((items) => { if (active) setMeetings(items) })
-      .catch(() => { if (active) setMeetings([]) })
+      .catch(() => undefined)
     return () => { active = false }
-  }, [board.project.id, meetingVersion])
+  }, [activeView, board.project.id, connectionVersion, meetingVersion, localMeetingVersion])
   useEffect(() => {
-    if (!readOnly) projectApi.getDocuments(board.project.id).then(setDocuments).catch(() => setDocuments([]))
-  }, [board.project.id, readOnly])
-  useEffect(() => {
-    if (!documents.some((document) => document.processingStatus === 'queued' || document.processingStatus === 'processing')) return
-    const timer = window.setInterval(() => {
-      projectApi.getDocuments(board.project.id).then(setDocuments).catch(() => undefined)
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [board.project.id, documents])
+    if (readOnly || !settingsOpen) return
+    let active = true
+    projectApi.getDocuments(board.project.id)
+      .then((items) => { if (active) setDocuments(items) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [board.project.id, readOnly, settingsOpen, connectionVersion, documentVersion, localDocumentVersion])
   const deleteDocument = async (document: ProjectDocument) => {
     await projectApi.deleteDocument(board.project.id, document.id)
     setDocuments((current) => current.filter((item) => item.id !== document.id))
+    setLocalDocumentVersion((version) => version + 1)
   }
   const uploadDocument = async (file: File) => {
     const created = await projectApi.uploadDocument(board.project.id, file)
     setDocuments((current) => [created, ...current.filter((item) => item.id !== created.id)])
+    setLocalDocumentVersion((version) => version + 1)
+  }
+  const reprocessDocument = async (document: ProjectDocument) => {
+    await projectApi.reprocessDocument(board.project.id, document.id)
+    setLocalDocumentVersion((version) => version + 1)
   }
   const createMeeting = async (draft: MeetingDraft) => {
     const meeting = await meetingApi.create(board.project.id, draft)
-    setMeetings((current) => [...current, meeting])
-    setMeetingNotice(t("Đã tạo “{0}” lúc {1}, ngày {2}", meeting.title, meeting.startTime, new Intl.DateTimeFormat(getLocale()).format(new Date(meeting.date))))
-    setActiveView('calendar')
+    setMeetings((current) => [...current.filter((item) => item.id !== meeting.id), meeting])
+    setLocalMeetingVersion((version) => version + 1)
+    setMeetingNotice(t("Đã tạo “{0}” lúc {1}, ngày {2}", meeting.title, meeting.startTime, formatMeetingDate(meeting.date)))
+    onViewChange('calendar', { date: meeting.date, meetingId: meeting.id })
   }
   const updateMeeting = async (draft: MeetingDraft) => {
     if (!editingMeeting) return
     const updated = await meetingApi.update(board.project.id, editingMeeting.id, draft)
     setMeetings((current) => current.map((item) => (item.id === updated.id ? updated : item)))
-    setMeetingNotice(`Đã lưu thay đổi “${updated.title}” — ${updated.startTime}-${updated.endTime}, ngày ${new Intl.DateTimeFormat('vi-VN').format(new Date(updated.date))}`)
+    setLocalMeetingVersion((version) => version + 1)
+    setMeetingNotice(t("Đã lưu thay đổi “{0}” ({1}), ngày {2}", updated.title, `${updated.startTime}–${updated.endTime}`, formatMeetingDate(updated.date)))
   }
   const cancelMeeting = async () => {
     if (!editingMeeting) return
     await meetingApi.cancel(board.project.id, editingMeeting.id)
     setMeetings((current) => current.filter((item) => item.id !== editingMeeting.id))
+    setLocalMeetingVersion((version) => version + 1)
     setMeetingNotice(`Đã hủy meeting “${editingMeeting.title}”`)
   }
   return (
@@ -122,10 +143,13 @@ export function BoardPage({ board, onArchive, columns, filter, onFilter, onOpenT
       </section>
 
       <section className="view-tabs">
-        <div className="view-tabs__main"><button className={activeView === 'board' ? 'active' : ''} onClick={() => setActiveView('board')}><Icon name="grid" size={17} />{t("Bảng")}</button><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')}><Icon name="list" size={17} />{t("Danh sách")}</button><button className={activeView === 'calendar' ? 'active' : ''} onClick={() => setActiveView('calendar')}><Icon name="calendar" size={17} />{t("Lịch")}</button><button className={activeView === 'progress' ? 'active' : ''} onClick={() => setActiveView('progress')}><Icon name="chart" size={17} />{t("Tiến độ")}</button>{!readOnly && <button className="meeting-tab" onClick={() => setMeetingOpen(true)}><Icon name="video" size={17} />{t("Tạo meeting")}</button>}<button className={activeView === 'activity' ? 'active' : ''} onClick={() => setActiveView('activity')}><Icon name="list" size={17} />{t("Nhật ký hệ thống")}</button><button className={activeView === 'evaluation' ? 'active' : ''} onClick={() => setActiveView('evaluation')}><Icon name="chart" size={17} />{t("Đánh giá")}</button></div>
+        <div className="view-tabs__main"><button className={activeView === 'board' ? 'active' : ''} onClick={() => onViewChange('board')}><Icon name="grid" size={17} />{t("Bảng")}</button><button className={activeView === 'list' ? 'active' : ''} onClick={() => onViewChange('list')}><Icon name="list" size={17} />{t("Danh sách")}</button><button className={activeView === 'calendar' ? 'active' : ''} onClick={() => onViewChange('calendar')}><Icon name="calendar" size={17} />{t("Lịch")}</button><button className={activeView === 'progress' ? 'active' : ''} onClick={() => onViewChange('progress')}><Icon name="chart" size={17} />{t("Tiến độ")}</button>{canManageTasks && <button className="meeting-tab" onClick={() => setMeetingOpen(true)}><Icon name="video" size={17} />{t("Tạo meeting")}</button>}<button className={activeView === 'activity' ? 'active' : ''} onClick={() => onViewChange('activity')}><Icon name="list" size={17} />{t("Nhật ký hệ thống")}</button><button className={activeView === 'evaluation' ? 'active' : ''} onClick={() => onViewChange('evaluation')}><Icon name="chart" size={17} />{t("Đánh giá")}</button></div>
         {!readOnly && <button className="project-settings-button" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={17} />{t("Cấu hình dự án")}</button>}
       </section>
 
+      {activeView === 'calendar' && projectLocation?.meetingCancelled && (
+        <p className="meeting-notice" role="status">{t("Cuộc họp này đã bị hủy.")}</p>
+      )}
       {meetingNotice && <div className="meeting-notice"><Icon name="check" size={16} /><span>{meetingNotice}</span><button onClick={() => setMeetingNotice('')} aria-label={t("Đóng thông báo")}><Icon name="close" size={14} /></button></div>}
 
       {activeView !== 'activity' && activeView !== 'evaluation' && <section className="board-toolbar">
@@ -136,22 +160,22 @@ export function BoardPage({ board, onArchive, columns, filter, onFilter, onOpenT
       <div className={`project-view${['board', 'list', 'calendar'].includes(activeView) ? ' project-view--scroll' : ''}`}
         tabIndex={['board', 'list', 'calendar'].includes(activeView) ? 0 : undefined}
         role="region" aria-label={t('Nội dung dự án')}>
-      {activeView === 'board' ? <section className="board" aria-label={t("Bảng Kanban")}>{columns.map((column) => <BoardColumn readOnly={readOnly} column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
+      {activeView === 'board' ? <section className="board" aria-label={t("Bảng Kanban")}>{columns.map((column) => <BoardColumn readOnly={!canManageTasks} column={column} onOpenTask={onOpenTask} onMoveTask={onMoveTask} onDeleteTask={onDeleteTask} onQuickAdd={(status) => onCreate(status)} key={column.id} />)}</section>
         : activeView === 'list' ? <TaskListView tasks={visibleTasks} onOpenTask={onOpenTask} />
-          : activeView === 'calendar' ? <CalendarView tasks={visibleTasks} meetings={meetings} onOpenTask={onOpenTask} onEditMeeting={readOnly ? undefined : setEditingMeeting} />
+          : activeView === 'calendar' ? <CalendarView key={`${projectLocation?.meetingId ?? ''}:${calendarDate ?? ''}`} tasks={visibleTasks} meetings={meetings} timeZone={board.project.timezone} focusedDate={calendarDate} focusedMeetingId={projectLocation?.meetingId} onOpenTask={onOpenTask} onEditMeeting={canManageTasks ? setEditingMeeting : undefined} />
             : activeView === 'progress' ? <ProgressView columns={columns} tasks={visibleTasks} />
               : activeView === 'activity' ? <SystemLogView key={`activity-${board.project.id}`} projectId={board.project.id} />
                 : activeView === 'evaluation' ? <MemberEvaluationView key={`evaluation-${board.project.id}`} projectId={board.project.id} />
                   : null}
       </div>
       {!readOnly && <>
-        {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onClose={() => setSettingsOpen(false)} />}
-        {meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
-        {editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}
+        {settingsOpen && <ProjectSettingsDrawer project={board.project} documents={documents} revision={connectionVersion + memberVersion} onMembersChange={onMembersChange} onUpload={uploadDocument} onDownload={(document) => projectApi.downloadDocument(board.project.id, document)} onDelete={deleteDocument} onReprocess={reprocessDocument} onClose={() => setSettingsOpen(false)} />}
+        {canManageTasks && meetingOpen && <CreateMeetingModal project={board.project} onClose={() => setMeetingOpen(false)} onCreate={createMeeting} />}
+        {canManageTasks && editingMeeting && <CreateMeetingModal key={editingMeeting.id} project={board.project} editing={editingMeeting} onClose={() => setEditingMeeting(null)} onCreate={updateMeeting} onCancelMeeting={cancelMeeting} />}
         <ProjectChatWidget key={board.project.id} projectId={board.project.id} projectName={board.project.name} settingsVersion={chatSettingsVersion}
           onOpenTask={onOpenTask} onToolChanged={(kind) => {
             if (kind === 'task') onTasksChanged(board.project.id)
-            else setMeetingVersion((version) => version + 1)
+            else setLocalMeetingVersion((version) => version + 1)
           }} />
       </>}
     </main>

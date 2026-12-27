@@ -23,6 +23,7 @@ const formatDuration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minu
 
 interface TaskDrawerProps {
   readOnly: boolean
+  canManageTask: boolean
   task: Task
   members: UserSummary[]
   reviewRequested: boolean
@@ -38,7 +39,8 @@ interface TaskDrawerProps {
   onDeleteComment: (commentId: string) => Promise<boolean>
 }
 
-export function TaskDrawer({ readOnly, task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
+export function TaskDrawer({ readOnly, canManageTask, task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
+  const canEdit = !readOnly && canManageTask
   const currentUser = getStoredUser()
   const { width, startResize } = useDrawerResize(490)
 
@@ -115,7 +117,7 @@ export function TaskDrawer({ readOnly, task, members, reviewRequested, overdueRe
   const taskEndDate = draft.endDate ?? task.endDate
   const overdueReason = draft.overdueReason ?? task.overdueReason ?? ''
   const acceptanceResult = draft.acceptanceResult ?? task.acceptanceResult ?? ''
-  const totalMinutes = task.timesheets.reduce((sum, entry) => sum + entry.minutes, 0)
+  const totalMinutes = task.loggedMinutes
   const overdueReference = task.completedAt ? new Date(task.completedAt) : new Date()
   const isOverdue = overdueReference > new Date(`${taskEndDate}T23:59:59`)
   const originalAssigneeIds = getTaskAssignees(task).map((member) => member.id)
@@ -154,15 +156,25 @@ export function TaskDrawer({ readOnly, task, members, reviewRequested, overdueRe
     }
   }
 
+  const clearTimeDraft = () => {
+    setStartTime('')
+    setEndTime('')
+    setNote('')
+    setOvertime(false)
+    setLogging(false)
+  }
+
   const submitTime = async (event: React.FormEvent) => {
     event.preventDefault()
     const start = new Date(startTime)
     const end = new Date(endTime)
     const minutes = Math.floor((end.getTime() - start.getTime()) / 60000)
-    if (!startTime || !endTime || minutes <= 0 || !note.trim()) return
+    if (!canEdit || !Number.isFinite(minutes) || minutes <= 0 || !note.trim()) return
     void runAction(async () => {
-      if (!await onLogTime({ startTime: start.toISOString(), endTime: end.toISOString(), note: note.trim(), isOvertime: overtime })) return false
-      setStartTime(''); setEndTime(''); setNote(''); setOvertime(false); setLogging(false)
+      const input = { startTime: start.toISOString(), endTime: end.toISOString(), note: note.trim(), isOvertime: overtime }
+      const saved = await onLogTime(input)
+      if (!saved) return false
+      clearTimeDraft()
       return true
     })
   }
@@ -190,13 +202,13 @@ export function TaskDrawer({ readOnly, task, members, reviewRequested, overdueRe
       <button className="drawer-scrim" onClick={onClose} aria-label={t("Đóng chi tiết")} />
       <aside className="task-drawer" style={{ width: `min(${width}px, 92vw)`, '--drawer-width': `min(${width}px, 92vw)` } as React.CSSProperties} aria-label={t("Chi tiết công việc")} onPointerDown={(event) => { const edge = event.currentTarget.getBoundingClientRect().left; if (event.pointerType === 'mouse' && window.matchMedia('(min-width: 901px)').matches && event.clientX - edge <= 28) startResize(event) }}>
         <div className="drawer-resize-handle" onPointerDown={startResize} role="separator" aria-label={t("Kéo để thay đổi chiều rộng sidebar")} />
-        <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions">{!readOnly && <div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label={t("Tùy chọn công việc")} aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />{t("Xóa công việc")}</button></div>}</div>}<button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div></div>
+        <div className="drawer-header"><span>{task.key}</span><div className="drawer-actions">{canEdit && <div className="drawer-menu"><button className="icon-button" onClick={() => setMenuOpen((value) => !value)} aria-label={t("Tùy chọn công việc")} aria-expanded={menuOpen}><Icon name="more" /></button>{menuOpen && <div className="task-card__menu"><button onClick={deleteTask}><Icon name="trash" size={15} />{t("Xóa công việc")}</button></div>}</div>}<button className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div></div>
         <fieldset className="drawer-content" disabled={saving} style={{ border: 0, margin: 0, minWidth: 0 }}>
           {saving && <p role="status">{t("Đang lưu...")}</p>}
           <span className={`task-type task-type--${task.type}`}>{task.type.toUpperCase()}</span>
           <h2>{task.title}</h2>
           {readOnly && <p className="project-closed"><Icon name="lock" size={15} />{t("Dự án đã đóng · Chỉ xem")}</p>}
-          <fieldset className="detail-grid" disabled={readOnly} style={{ border: 0, padding: 0, marginInline: 0, minWidth: 0 }}>
+          <fieldset className="detail-grid" disabled={!canEdit} style={{ border: 0, padding: 0, marginInline: 0, minWidth: 0 }}>
             <span>{t("Mô tả")}</span><textarea className="task-property-input" required value={description} onChange={(event) => changeField('description', event.target.value)} placeholder={t("Nhập mô tả công việc...")} />
             <span>{t("Trạng thái")}</span><SelectDropdown value={task.status} onChange={(value) => void saveAction(() => onMove(value as TaskStatus))} ariaLabel={t("Trạng thái công việc")} options={statusOptions.map((status) => ({ value: status.id, label: t(status.label) }))} />
             <span>{t("Người thực hiện")}</span><AssigneePicker members={members} selectedIds={assigneeIds} onChange={(ids) => changeField('assigneeIds', ids)} />
@@ -206,14 +218,14 @@ export function TaskDrawer({ readOnly, task, members, reviewRequested, overdueRe
             <span>{t("Ngày bắt đầu")}</span><input className="task-property-date" type="date" required value={startDate} max={taskEndDate} onChange={(event) => changeField('startDate', event.target.value)} /><span>{t("Ngày kết thúc")}</span><input className="task-property-date" type="date" required value={taskEndDate} min={startDate} onChange={(event) => changeField('endDate', event.target.value)} />
             {isOverdue && <><span className="detail-label--overdue">{t("Lý do quá hạn")}</span><div className="overdue-reason-field"><textarea className="task-property-input task-property-input--overdue" required={overdueReasonRequired} aria-invalid={overdueReasonRequired && !overdueReason.trim()} value={overdueReason} onChange={(event) => changeField('overdueReason', event.target.value)} placeholder={t("Nhập nguyên nhân công việc hoàn thành trễ...")} />{overdueReasonRequired && !overdueReason.trim() && <small>{t("Bắt buộc nhập lý do trước khi chuyển trạng thái.")}</small>}</div></>}
             <span>{t("Kết quả nghiệm thu")}</span><textarea className="task-property-input" value={acceptanceResult} onChange={(event) => changeField('acceptanceResult', event.target.value)} placeholder={t("Nhập kết quả bàn giao hoặc nhận xét nghiệm thu...")} />
-            {!readOnly && <><span /><div className="task-property-actions"><button className="secondary-button" type="button" disabled={!propertiesChanged || !propertiesValid || (overdueReasonRequired && !overdueReason.trim())} onClick={saveProperties}>{overdueReasonRequired ? t("Lưu lý do và chuyển trạng thái") : t("Lưu thay đổi")}</button></div></>}
+            {canEdit && <><span /><div className="task-property-actions"><button className="secondary-button" type="button" disabled={!propertiesChanged || !propertiesValid || (overdueReasonRequired && !overdueReason.trim())} onClick={saveProperties}>{overdueReasonRequired ? t("Lưu lý do và chuyển trạng thái") : t("Lưu thay đổi")}</button></div></>}
           </fieldset>
 
           <nav className="task-detail-tabs"><button className={activeTab === 'timesheet' ? 'active' : ''} onClick={() => setActiveTab('timesheet')}>Timesheet <span>{task.timesheets.length}</span></button><button className={activeTab === 'comments' ? 'active' : ''} onClick={() => setActiveTab('comments')}>{t("Bình luận")} <span>{task.commentItems.length}</span></button></nav>
 
           {activeTab === 'timesheet' && <section className="timesheet-section">
-            <div className="timesheet-toolbar"><div><Icon name="calendar" size={16} /><span>{t("Đã log")}</span><strong>{formatDuration(totalMinutes)}</strong></div>{!readOnly && <button className="primary-button" onClick={() => setLogging((value) => !value)}><Icon name="plus" size={16} />{t("Ghi nhận giờ")}</button>}</div>
-            {!readOnly && logging && <form className="time-log-form" onSubmit={submitTime}><label>{t("Bắt đầu")}<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>{t("Kết thúc")}<input type="datetime-local" required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">{t("Nội dung")}<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("Bạn đã làm gì?")} /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />{t("Giờ OT (ngoài giờ hành chính / cuối tuần)")}</label><button className="primary-button" type="submit" disabled={busy}>{busy ? t("Đang lưu...") : t("Lưu thời gian")}</button></form>}
+            <div className="timesheet-toolbar"><div><Icon name="calendar" size={16} /><span>{t("Đã log")}</span><strong>{formatDuration(totalMinutes)}</strong></div>{canEdit && <button className="primary-button" onClick={() => { if (logging) clearTimeDraft(); else setLogging(true) }}><Icon name="plus" size={16} />{t("Ghi nhận giờ")}</button>}</div>
+            {canEdit && logging && <form className="time-log-form" onSubmit={submitTime}><label>{t("Bắt đầu")}<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>{t("Kết thúc")}<input type="datetime-local" required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">{t("Nội dung")}<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("Bạn đã làm gì?")} /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />{t("Giờ OT (ngoài giờ hành chính / cuối tuần)")}</label><button className="primary-button" type="submit" disabled={busy}>{busy ? t("Đang lưu...") : t("Lưu thời gian")}</button></form>}
             {actionError && <p className="auth-error" role="alert">{actionError}</p>}
             {task.timesheets.length ? <div className="timesheet-list">{task.timesheets.map((entry) => <div className="timesheet-entry" key={entry.id}><Avatar user={entry.user} size={28} /><div><strong>{entry.note || t("Không có ghi chú")}{entry.isOvertime && <em className="ot-badge">OT</em>}</strong><span>{entry.user.name} · {formatDate(entry.startTime)}</span></div><time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}<strong>{formatDuration(entry.minutes)}</strong></time>{!readOnly && entry.user.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeEntry(entry.id)} aria-label={t("Xóa bản ghi")} disabled={busy}><Icon name="trash" size={15} /></button>}</div>)}</div> : <div className="empty-timesheet">{t("Chưa có thời gian làm việc được ghi nhận.")}</div>}
           </section>}

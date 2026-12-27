@@ -101,7 +101,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
     <main className="dashboard-page timesheet-page">
       <header className="dashboard-heading">
         <div><h1>Timesheet</h1><p>{t("Nhật ký giờ làm việc của bạn trên tất cả dự án.")}</p></div>
-        <button className="primary-button" disabled={!projects.some((project) => !project.isArchived)} onClick={onAdd}><Icon name="plus" size={16} />{t("Thêm bản ghi mới")}</button>
+        <button className="primary-button" disabled={!projects.some((project) => !project.isArchived && project.canManageTasks)} onClick={onAdd}><Icon name="plus" size={16} />{t("Thêm bản ghi mới")}</button>
       </header>
 
       <nav className="timesheet-tabs"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}>{t("Nhật ký")}</button><button className={tab === 'chart' ? 'active' : ''} onClick={() => setTab('chart')}>{t("Biểu đồ")}</button></nav>

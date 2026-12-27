@@ -6,8 +6,8 @@ export const taskApi = {
     const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
     return apiRequest<Task[]>(`/api/tasks${query}`, { signal })
   },
-  getTask(taskId: string) {
-    return apiRequest<Task>(`/api/tasks/${taskId}`)
+  getTask(taskId: string, signal?: AbortSignal) {
+    return apiRequest<Task>(`/api/tasks/${taskId}`, { signal })
   },
   getBoard(projectId: string) {
     return apiRequest<BoardData>(`/api/projects/${projectId}/board`)

@@ -22,14 +22,13 @@ interface OverviewPageProps {
   recentProjectIds: string[]
   allTasks: Task[]
   timesheetVersion: number
-  onSelectProject: (projectId: string) => void
-  onOpenProject: () => void
+  onOpenProject: (projectId: string) => void
   onOpenAllProjects: () => void
   onOpenMyTasks: () => void
   onOpenTask: (task: Task) => void
 }
 
-export function OverviewPage({ board, projects, recentProjectIds, allTasks, timesheetVersion, onSelectProject, onOpenProject, onOpenAllProjects, onOpenMyTasks, onOpenTask }: OverviewPageProps) {
+export function OverviewPage({ board, projects, recentProjectIds, allTasks, timesheetVersion, onOpenProject, onOpenAllProjects, onOpenMyTasks, onOpenTask }: OverviewPageProps) {
   const displayUser = getStoredUser()
   const [summary, setSummary] = useState<TimesheetSummary | null>(null)
   useEffect(() => {
@@ -90,7 +89,7 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
       </section>
 
       <section className="dashboard-panel project-status-panel">
-        <header><h2>{t("Công việc theo trạng thái (Tất cả dự án)")}</h2><button onClick={onOpenProject}>{t("Xem dự án")}</button></header>
+        <header><h2>{t("Công việc theo trạng thái (Tất cả dự án)")}</h2><button onClick={() => board.project.id ? onOpenProject(board.project.id) : onOpenAllProjects()}>{t("Xem dự án")}</button></header>
         <div className="project-progress"><span style={{ width: `${overallProgress}%` }} /></div>
         <div className="status-summary">{statusCards.map((status) => <article key={status.id}><i style={{ background: `${status.accent}18`, color: status.accent }}><Icon name={status.id === 'done' ? 'check' : status.id === 'in-progress' ? 'chart' : 'folder'} size={18} /></i><div><span>{status.title}</span><strong>{status.count}</strong></div></article>)}</div>
       </section>
@@ -103,7 +102,7 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
             const projDone = project.doneTasks ?? tasks.filter((t) => t.projectId === project.id && t.status === 'done').length
             const projProgress = projTotal > 0 ? Math.round((projDone / projTotal) * 100) : project.progress
             return (
-              <button className="project-summary-row" onClick={() => { onSelectProject(project.id); onOpenProject() }} key={project.id}>
+              <button className="project-summary-row" onClick={() => onOpenProject(project.id)} key={project.id}>
                 <span className="project-icon" style={{ background: project.color }} aria-hidden="true"><Icon name="folder" size={22} /></span>
                 <div className="project-summary-row__body">
                   <span className="project-summary-row__title">
