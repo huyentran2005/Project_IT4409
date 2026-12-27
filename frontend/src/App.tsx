@@ -37,7 +37,6 @@ function App() {
   const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
   const taskEventHandler = useRef<(taskId: string, kind: 'comment' | 'timesheet') => void>(() => {})
   const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, selectProject, loadProject, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, refreshProject, resetBoard } = useBoard('p-01', authenticated, (taskId, kind) => taskEventHandler.current(taskId, kind))
-  const [searchResults, setSearchResults] = useState<Task[]>([])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTaskDetails, setSelectedTaskDetails] = useState<Task | null>(null)
   if (selectedTaskDetails && selectedTaskDetails.id !== selectedTaskId) {
@@ -113,7 +112,6 @@ function App() {
     setCreating(false)
     setCreatingProject(false)
     setLoggingTime(false)
-    setSearchResults([])
   }), [resetBoard])
 
   // Liên kết email: /reset-password#token=...  (token nằm sau dấu # nên không gửi tới server/log).
@@ -333,18 +331,6 @@ function App() {
     setPendingTaskMove(null)
     setSelectedTaskId(task.id)
   }
-  const searchTasks = useCallback(async (value: string) => {
-    if (!value.trim()) {
-      setSearchResults([])
-      return
-    }
-    try {
-      setSearchResults(await taskApi.getAllTasks(value))
-    } catch {
-      setSearchResults([])
-    }
-  }, [])
-
   const logSelectedTime = async (input: TimesheetInput): Promise<boolean> => {
     if (!selectedTask) return false
     const taskId = selectedTask.id
@@ -413,7 +399,7 @@ function App() {
     <div className={`app${theme === 'dark' ? ' app--dark' : ''}${sidebarHidden ? ' app--sidebar-hidden' : ''}`}>
       <AppSidebar open={sidebarOpen} activeSection={activeSection} activeProjectId={board.project.id} projects={projects} pinnedProjectIds={pinnedProjectIds} onTogglePin={togglePinProject} onNavigate={(section) => { setActiveSection(section); setFilter(section === 'Công việc của tôi' ? 'mine' : 'all'); setSidebarOpen(false) }} onSelectProject={selectProject} onToggleHidden={() => setDesktopSidebarHidden(true)} onClose={() => setSidebarOpen(false)} />
       <div className="app__content">
-        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} onOpenProjects={() => setActiveSection('Tất cả dự án')} query={query} onQueryChange={setQuery} tasks={query.trim() ? searchResults : allTasks} onSearch={searchTasks} onOpenTask={openTask} onCreate={board.project.isArchived ? undefined : () => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
+        <TopBar notificationVersion={notificationVersion} projectName={activeSection === 'Hồ sơ' ? t("Hồ sơ cá nhân") : (board.project.id ? board.project.name : t(board.project.name))} showProjectActions={activeSection === 'Dự án'} onOpenProjects={() => setActiveSection('Tất cả dự án')} query={query} onQueryChange={setQuery} projectIds={new Set(projects.map((project) => project.id))} onOpenTask={openTask} onCreate={board.project.isArchived ? undefined : () => { setCreatingStatus('backlog'); setCreating(true) }} onMenu={() => { if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(true); else setDesktopSidebarHidden(false) }} onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')} onProfile={() => setActiveSection('Hồ sơ')} onSettings={() => setSettingsOpen(true)} onLogout={logout} onOpenNotification={openNotification} />
         {loading && activeSection !== 'Hướng dẫn sử dụng' && <div className="loading-state">{t("Đang tải dữ liệu...")}</div>}
         {activeSection === 'Hướng dẫn sử dụng' && <UserGuidePage />}
         {!loading && activeSection === 'Tổng quan' && <OverviewPage board={board} projects={projects} recentProjectIds={recentProjectIds} allTasks={allTasks} timesheetVersion={timesheetVersion} onSelectProject={selectProject} onOpenProject={() => setActiveSection('Dự án')} onOpenAllProjects={() => setActiveSection('Tất cả dự án')} onOpenMyTasks={() => setActiveSection('Công việc của tôi')} onOpenTask={openTask} />}

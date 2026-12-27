@@ -659,4 +659,6 @@ export const english: Record<string, string> = {
   "Thời gian": "Time",
   "Không có công việc phù hợp với bộ lọc.": "No tasks match these filters.",
   "Cài đặt": "Settings",
+  "Đang tìm…": "Searching…",
+  "Không thể tìm công việc lúc này.": "Could not search for tasks right now.",
 }
