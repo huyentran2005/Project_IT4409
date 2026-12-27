@@ -22,6 +22,7 @@ from app.schemas.project_member import (
     UpdateRolePermissionsRequest,
 )
 from app.schemas.user import get_user_initials
+from app.services.realtime import commit_events, project_access_event, project_change
 
 
 router = APIRouter(prefix="/projects", tags=["project-permissions"])
@@ -205,7 +206,7 @@ def update_member_role(
         )
 
     target.role_id = new_role.id
-    db.commit()
+    commit_events(db, project_change(project_id, "members.changed"), project_access_event(user_id, project_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -252,7 +253,11 @@ def remove_member(
 
     db.delete(target)
     try:
-        db.commit()
+        commit_events(
+            db,
+            project_change(project_id, "members.changed"),
+            project_access_event(user_id, project_id, "project.access.revoked"),
+        )
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
@@ -378,7 +383,11 @@ def update_role_permissions(
     if rows:
         db.execute(insert(project_role_permissions), rows)
 
-    db.commit()
+    member_ids = db.query(ProjectMember.user_id).filter(ProjectMember.project_id == project_id)
+    commit_events(
+        db, project_change(project_id, "members.changed"),
+        *(project_access_event(user_id, project_id) for (user_id,) in member_ids),
+    )
     db.expire_all()
     permissions = db.query(Permission).order_by(Permission.code).all()
     return [

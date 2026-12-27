@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -42,7 +43,7 @@ class MeetingTests(TaskApiFixture):
         self.db.commit()
         self.url = f"/api/projects/{self.project.id}/meetings/{self.meeting.id}"
         publisher = patch("app.services.realtime.publisher")
-        publisher.start()
+        self.publisher = publisher.start()
         self.addCleanup(publisher.stop)
 
     def meeting_logs(self):
@@ -65,6 +66,11 @@ class MeetingTests(TaskApiFixture):
             response = self.client.delete(self.url, headers=self.headers)
             self.assertEqual(response.status_code, 204, response.text)
         self.assert_cancelled_once()
+        publish = self.publisher.pipeline.return_value.__enter__.return_value.publish
+        channel = f"taskflow:project:{self.project.id}"
+        self.assertEqual([json.loads(call.args[1]) for call in publish.call_args_list if call.args[0] == channel], [
+            {"type": "meetings.changed", "projectId": str(self.project.id)},
+        ])
 
     def test_chatbot_cancel_uses_same_notifications_and_api_retry_is_safe(self):
         reply = run_tool(self.db, self.access, ToolInvocation(

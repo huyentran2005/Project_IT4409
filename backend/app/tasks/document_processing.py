@@ -15,6 +15,7 @@ from app.celery_app import celery_app
 from app.db.session import SessionLocal
 from app.models.project_content import ProjectDocument
 from app.services import storage
+from app.services.realtime import commit_events, project_change
 
 
 @celery_app.task(bind=True, name="documents.process_project_document", max_retries=3)
@@ -28,7 +29,7 @@ def process_project_document(self, document_id: str) -> dict:
 
         doc.processing_status = "processing"
         doc.processing_error = None
-        db.commit()
+        commit_events(db, project_change(doc.project_id, "documents.changed"))
         object_key = doc.object_key
         suffix = Path(doc.name).suffix.lower()
         project_id = str(doc.project_id)
@@ -44,7 +45,7 @@ def process_project_document(self, document_id: str) -> dict:
         if suffix == ".doc" and not (shutil.which("soffice") or shutil.which("libreoffice")):
             doc.processing_status = "unsupported"
             doc.processing_error = "Worker chưa cài LibreOffice để đọc file .doc; hãy tải lên .docx hoặc PDF."
-            db.commit()
+            commit_events(db, project_change(doc.project_id, "documents.changed"))
             return {"status": doc.processing_status, "document_id": document_id}
 
         chunks = make_chunks(read_document(temp_path))
@@ -78,7 +79,7 @@ def process_project_document(self, document_id: str) -> dict:
             doc.processed_object_key = processed_key
             doc.processing_status = "completed"
             doc.processing_error = None
-            db.commit()
+            commit_events(db, project_change(doc.project_id, "documents.changed"))
         return {"status": "completed", "document_id": document_id, "chunks": len(chunks)}
     except Exception as exc:
         db.rollback()
@@ -87,7 +88,7 @@ def process_project_document(self, document_id: str) -> dict:
             final_attempt = self.request.retries >= self.max_retries
             doc.processing_status = "failed" if final_attempt else "queued"
             doc.processing_error = str(exc)[:2000]
-            db.commit()
+            commit_events(db, project_change(doc.project_id, "documents.changed"))
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=min(60, 2 ** (self.request.retries + 1)))
         raise

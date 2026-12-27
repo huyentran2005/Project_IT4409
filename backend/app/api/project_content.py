@@ -32,7 +32,7 @@ from app.models.user import User
 from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut, MeetingUpdate
 from app.services import storage
 from app.services.notification_service import notify_meeting
-from app.services.realtime import commit_events
+from app.services.realtime import commit_events, project_change
 from app.services.document_jobs import enqueue_document_processing
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["meetings & documents"])
@@ -146,7 +146,7 @@ def create_meeting(
     db.add_all(MeetingAttendee(meeting_id=meeting.id, user_id=uid) for uid in member_ids)
 
     _log_activity(db, access, "meeting", meeting.id, "meeting_created", f"đã tạo meeting · {meeting.title}")
-    db.commit()
+    commit_events(db, project_change(access.project_id, "meetings.changed"))
     db.refresh(meeting)
     return _meeting_out(meeting, access.timezone)
 
@@ -245,7 +245,7 @@ def update_meeting(
     message = describe_meeting_notification(changes, merged)
     if message:  # chỉ báo khi đổi lịch / link / địa điểm
         events = notify_meeting(db, meeting, access.user, "meeting_updated", message, _project_name(db, meeting))
-    commit_events(db, *events)
+    commit_events(db, project_change(access.project_id, "meetings.changed"), *events)
     db.refresh(meeting)
     return _meeting_out(meeting, access.timezone)
 
@@ -278,7 +278,7 @@ def cancel_meeting(
     _log_activity(db, access, "meeting", meeting.id, "deleted", f"đã hủy meeting · {meeting.title}")
     events = notify_meeting(db, meeting, access.user, "meeting_cancelled",
                             f"đã hủy meeting “{meeting.title}”", _project_name(db, meeting))
-    commit_events(db, *events)
+    commit_events(db, project_change(access.project_id, "meetings.changed"), *events)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -393,7 +393,7 @@ def upload_document(
         db.add(doc)
         db.flush()
         _log_activity(db, access, "document", doc.id, "created", f"đã tải lên tài liệu · {name}")
-        db.commit()
+        commit_events(db, project_change(access.project_id, "documents.changed"))
     except Exception:
         db.rollback()
         storage.remove_object(object_key)  # tránh file mồ côi trên MinIO
@@ -472,7 +472,7 @@ def delete_document(
     doc.updated_by = access.user.id
     _log_activity(db, access, "document", doc.id, "deleted", f"đã xóa tài liệu · {doc.name}")
     object_keys = [k for k in (doc.object_key, doc.processed_object_key) if k]
-    db.commit()
+    commit_events(db, project_change(access.project_id, "documents.changed"))
     for key in object_keys:
         try:
             storage.remove_object(key)
