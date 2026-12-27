@@ -4,6 +4,7 @@ import { taskApi } from '../services/taskApi'
 import type { ProjectSummary, TimesheetEntry, TimesheetList } from '../types/task'
 import { Icon } from '../components/ui/Icon'
 import { SelectDropdown } from '../components/ui/SelectDropdown'
+import { DeleteConfirmDialog } from '../components/ui/DeleteConfirmDialog'
 
 type RangeKey = 'today' | 'week' | 'month' | 'all' | 'custom'
 
@@ -47,6 +48,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [entryToDelete, setEntryToDelete] = useState<TimesheetEntry | null>(null)
 
   const choose = (next: RangeKey) => {
     const preset = presetRange(next)
@@ -72,13 +74,8 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
   useEffect(() => { load() }, [load, version, reloadKey])
 
   const removeEntry = async (entry: TimesheetEntry) => {
-    if (!window.confirm(t("Xóa bản ghi timesheet này?"))) return
-    try {
-      await taskApi.deleteTimesheet(entry.id)
-      setReloadKey((value) => value + 1)
-    } catch (reason) {
-      alert(reason instanceof Error ? reason.message : t("Không thể xóa bản ghi."))
-    }
+    await taskApi.deleteTimesheet(entry.id)
+    setReloadKey((value) => value + 1)
   }
 
   const days = useMemo(() => {
@@ -133,7 +130,7 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
                 {entry.isOvertime && <em className="ot-badge">OT</em>}
                 <time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}</time>
                 <b>{formatHours(entry.minutes)}</b>
-                {projects.some((project) => project.id === entry.projectId && !project.isArchived) && <button className="icon-button entry-delete" onClick={() => removeEntry(entry)} aria-label={t("Xóa bản ghi")}><Icon name="trash" size={15} /></button>}
+                {projects.some((project) => project.id === entry.projectId && !project.isArchived) && <button type="button" className="icon-button entry-delete" onClick={() => setEntryToDelete(entry)} aria-label={t("Xóa bản ghi")}><Icon name="trash" size={15} /></button>}
               </article>
             ))}
           </section>
@@ -152,6 +149,16 @@ export function TimesheetPage({ version, projects, onAdd }: TimesheetPageProps) 
             </div>
           ))}</div>
         </section>
+      )}
+      {entryToDelete && (
+        <DeleteConfirmDialog
+          title={t("Xóa bản ghi timesheet này?")}
+          description={<>{entryToDelete.taskTitle && <><strong>{entryToDelete.taskTitle}</strong> · </>}{formatHours(entryToDelete.minutes)}. {t("Hành động này không thể hoàn tác.")}</>}
+          confirmLabel={t("Xóa bản ghi")}
+          errorMessage={t("Không thể xóa bản ghi.")}
+          onClose={() => setEntryToDelete(null)}
+          onConfirm={() => removeEntry(entryToDelete)}
+        />
       )}
     </main>
   )

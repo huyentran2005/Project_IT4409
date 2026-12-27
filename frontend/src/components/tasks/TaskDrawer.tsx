@@ -4,6 +4,7 @@ import { getTaskAssignees, type Task, type TaskPriority, type TaskPropertiesUpda
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
+import { DeleteConfirmDialog } from '../ui/DeleteConfirmDialog'
 import { ReviewerPicker } from './ReviewerPicker'
 import { AssigneePicker } from './AssigneePicker'
 import { getStoredUser } from '../../utils/session'
@@ -77,6 +78,7 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
   const [overtime, setOvertime] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [pendingDeletion, setPendingDeletion] = useState<{ kind: 'time' | 'comment'; id: string } | null>(null)
   // @nhắc tên: gõ @ để mở danh sách thành viên, lọc không phân biệt dấu/hoa thường
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
@@ -150,7 +152,7 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
   }
   const deleteTask = () => {
     setMenuOpen(false)
-    if (window.confirm(t("Xóa công việc “{0}”? Hành động này không thể hoàn tác.", task.title))) void saveAction(onDelete)
+    void saveAction(onDelete)
   }
 
   const runAction = async (action: () => Promise<boolean>) => {
@@ -210,11 +212,13 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
   }
 
   const removeEntry = (entryId: string) => {
-    if (window.confirm(t("Xóa bản ghi thời gian này?"))) void runAction(() => onDeleteTime(entryId))
+    setPendingDeletion({ kind: 'time', id: entryId })
   }
   const removeComment = (commentId: string) => {
-    if (window.confirm(t("Xóa bình luận này?"))) void runAction(() => onDeleteComment(commentId))
+    setPendingDeletion({ kind: 'comment', id: commentId })
   }
+  const deletingTime = pendingDeletion?.kind === 'time'
+  const deleteError = deletingTime ? t("Không thể xóa bản ghi.") : t("Không thể xóa bình luận.")
 
   return (
     <>
@@ -256,6 +260,19 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
           </section>}
         </fieldset>
       </aside>
+      {pendingDeletion && (
+        <DeleteConfirmDialog
+          title={deletingTime ? t("Xóa bản ghi thời gian này?") : t("Xóa bình luận này?")}
+          description={t("Hành động này không thể hoàn tác.")}
+          confirmLabel={deletingTime ? t("Xóa bản ghi") : t("Xóa bình luận")}
+          errorMessage={deleteError}
+          onClose={() => setPendingDeletion(null)}
+          onConfirm={async () => {
+            const remove = deletingTime ? onDeleteTime : onDeleteComment
+            if (!await remove(pendingDeletion.id)) throw new Error(deleteError)
+          }}
+        />
+      )}
     </>
   )
 }

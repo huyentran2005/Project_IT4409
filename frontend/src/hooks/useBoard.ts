@@ -1,4 +1,3 @@
-import { t } from '../utils/i18n'
 import { getAccessToken } from '../services/tokenStore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { projectApi } from '../services/projectApi'
@@ -399,12 +398,7 @@ export function useBoard(projectId: string | null, authenticated = true) {
   }
 
   const deleteTask = async (taskId: string) => {
-    try {
-      await taskApi.deleteTask(taskId)
-    } catch (err) {
-      alert(err instanceof Error ? err.message : t("Không thể xóa công việc."))
-      return false
-    }
+    await taskApi.deleteTask(taskId)
     setAllTasks((items) => items.filter((task) => task.id !== taskId))
     setBoard((current) => withCalculatedProgress({
       ...current,

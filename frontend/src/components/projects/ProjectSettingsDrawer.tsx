@@ -5,6 +5,7 @@ import type { ProjectDocument, ProjectInvitation, ProjectMember, ProjectRole, Ro
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
+import { DeleteConfirmDialog } from '../ui/DeleteConfirmDialog'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 
@@ -165,15 +166,7 @@ export function ProjectSettingsDrawer({ project, documents, revision, onMembersC
     setDocumentError('')
     try { await onDownload?.(document) } catch (reason) { setDocumentError(reason instanceof Error ? reason.message : t("Không thể tải tệp xuống.")) }
   }
-  const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null)
-  const removeDocument = async (document: ProjectDocument) => {
-    if (!window.confirm(t("Xóa tài liệu “{0}”? Tệp sẽ bị xóa khỏi kho lưu trữ và chatbot không còn dùng tài liệu này.", document.name))) return
-    setDocumentError('')
-    setDeletingDocumentId(document.id)
-    try { await onDelete?.(document) } catch (reason) {
-      setDocumentError(`${document.name}: ${reason instanceof Error ? reason.message : t("Không thể xóa tài liệu.")}`)
-    } finally { setDeletingDocumentId(null) }
-  }
+  const [documentToDelete, setDocumentToDelete] = useState<ProjectDocument | null>(null)
   const retryProcessing = async (document: ProjectDocument) => {
     setDocumentError('')
     setRetryingDocumentId(document.id)
@@ -326,7 +319,7 @@ export function ProjectSettingsDrawer({ project, documents, revision, onMembersC
               <div className="document-list">
                {documents.map((document) => {
                  const processingLabels = { uploaded: t("Đã tải lên"), queued: t("Đang chờ xử lý"), processing: t("Đang xử lý"), completed: t("Đã xử lý"), failed: t("Xử lý lỗi"), unsupported: t("Chưa hỗ trợ xử lý") }
-                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? t("Đang gửi lại...") : t("Thử xử lý lại")}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>{t("Tải xuống")}</button></>}{onDelete && canManageDocuments && <> · <button type="button" className="document-delete" disabled={deletingDocumentId === document.id} onClick={() => void removeDocument(document)}>{deletingDocumentId === document.id ? t("Đang xóa...") : t("Xóa")}</button></>}</span></div><time>{new Intl.DateTimeFormat(getLocale()).format(new Date(document.updatedAt))}</time></div>
+                 return <div className="document-row" key={document.id}><span className="document-icon"><Icon name="file" size={18} /></span><div><strong>{document.name}</strong><span>{document.type} · {document.size} · {document.updatedBy} · {processingLabels[document.processingStatus]}{document.processingError && <> · {document.processingError}</>}{document.processingStatus === 'failed' && canManageDocuments && <> · <button type="button" disabled={retryingDocumentId === document.id} onClick={() => void retryProcessing(document)}>{retryingDocumentId === document.id ? t("Đang gửi lại...") : t("Thử xử lý lại")}</button></>}{onDownload && <> · <button type="button" onClick={() => void download(document)}>{t("Tải xuống")}</button></>}{onDelete && canManageDocuments && <> · <button type="button" className="document-delete" onClick={() => setDocumentToDelete(document)}>{t("Xóa")}</button></>}</span></div><time>{new Intl.DateTimeFormat(getLocale()).format(new Date(document.updatedAt))}</time></div>
                }
                )}
               </div>
@@ -334,6 +327,20 @@ export function ProjectSettingsDrawer({ project, documents, revision, onMembersC
           )}
         </div>
       </aside>
+
+      {documentToDelete && onDelete && canManageDocuments && (
+        <DeleteConfirmDialog
+          title={t("Xóa tài liệu này?")}
+          description={t("Tệp “{0}” sẽ bị xóa khỏi kho lưu trữ và chatbot không còn dùng tài liệu này.", documentToDelete.name)}
+          confirmLabel={t("Xóa tài liệu")}
+          errorMessage={t("Không thể xóa tài liệu.")}
+          onClose={() => setDocumentToDelete(null)}
+          onConfirm={async () => {
+            setDocumentError('')
+            await onDelete(documentToDelete)
+          }}
+        />
+      )}
 
       {inviteOpen && (
         <div className="modal-layer" role="dialog" aria-modal="true" aria-label={t("Mời thành viên")}>

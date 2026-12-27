@@ -398,12 +398,9 @@ function App() {
   }
   const deleteSelectedTime = async (entryId: string): Promise<boolean> => {
     if (!selectedTask) return false
-    const taskId = selectedTask.id
-    try {
-      await removeTimesheet(taskId, entryId)
-      setTimesheetVersion((value) => value + 1)
-      return true
-    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể xóa bản ghi.")); return false }
+    await removeTimesheet(selectedTask.id, entryId)
+    setTimesheetVersion((value) => value + 1)
+    return true
   }
   const commentOnSelectedTask = async (body: string, mentionIds: string[] = []): Promise<boolean> => {
     if (!selectedTask) return false
@@ -415,11 +412,8 @@ function App() {
   }
   const deleteSelectedComment = async (commentId: string): Promise<boolean> => {
     if (!selectedTask) return false
-    const taskId = selectedTask.id
-    try {
-      await removeComment(taskId, commentId)
-      return true
-    } catch (error) { alert(error instanceof Error ? error.message : t("Không thể xóa bình luận.")); return false }
+    await removeComment(selectedTask.id, commentId)
+    return true
   }
   const logTimeForTask = async (taskId: string, input: TimesheetInput) => {
     await logTime(taskId, input)
@@ -430,13 +424,12 @@ function App() {
       ?? allTasks.find((task) => task.id === taskId)
     if (target) setDeletingTask(target)
   }
-  const confirmDeleteTask = () => {
+  const confirmDeleteTask = async () => {
     if (!deletingTask) return
-    deleteTask(deletingTask.id)
+    await deleteTask(deletingTask.id)
     if (selectedTask?.id === deletingTask.id) {
       closeSelectedTask()
     }
-    setDeletingTask(null)
   }
 
   if (restoringSession) return <div className="loading-state">{t("Đang khôi phục phiên đăng nhập...")}</div>
