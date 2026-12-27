@@ -17,6 +17,7 @@ DECLARE
     task_a uuid;
     sprint_a uuid;
     sample_email text := gen_random_uuid()::text || '@database-check.invalid';
+    sample_key text := 'T' || left(replace(gen_random_uuid()::text, '-', ''), 7);
     calculated_minutes integer;
     changed_at timestamptz;
 BEGIN
@@ -51,11 +52,22 @@ BEGIN
     END IF;
 
     INSERT INTO projects (owner_id, name, key, description)
-    VALUES (user_a, 'Verification A', left(replace(gen_random_uuid()::text, '-', ''), 8), 'Temporary fixture')
+    VALUES (user_a, 'Verification A', sample_key, 'Temporary fixture')
     RETURNING id INTO project_a;
     INSERT INTO projects (owner_id, name, key, description)
-    VALUES (user_b, 'Verification B', left(replace(gen_random_uuid()::text, '-', ''), 8), 'Temporary fixture')
+    VALUES (user_b, 'Verification B', lower(sample_key), 'Temporary fixture')
     RETURNING id INTO project_b;
+    UPDATE projects SET is_archived = true WHERE id = project_a;
+    BEGIN
+        INSERT INTO projects (owner_id, name, key, description)
+        VALUES (user_a, 'Duplicate key', lower(sample_key), 'Temporary fixture');
+        RAISE EXCEPTION 'An archived project did not reserve its key for its owner';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+    UPDATE projects SET deleted_at = now() WHERE id = project_a;
+    INSERT INTO projects (owner_id, name, key, description)
+    VALUES (user_a, 'Reused key', lower(sample_key), 'Temporary fixture')
+    RETURNING id INTO project_a;
     INSERT INTO project_roles (project_id, code, name, is_system)
     VALUES (project_a, 'owner', 'Owner', true) RETURNING id INTO role_a;
     INSERT INTO project_roles (project_id, code, name, is_system)

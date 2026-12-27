@@ -6,7 +6,6 @@ from sqlalchemy import String, cast, func, or_, update
 from sqlalchemy.orm import Session, joinedload
 from app.models.user import User
 from app.models.project import Project, Status
-from app.models.project_role import Permission, ProjectRole, ProjectRolePermission
 from app.models.project_member import ProjectMember
 from app.models.task import Task, TaskAssignee, ActivityLog
 from app.schemas.task import (
@@ -21,7 +20,7 @@ from app.schemas.task import (
 )
 from app.schemas.project import ProjectSummary
 from app.schemas.user import user_to_summary
-from app.services.project_service import PROJECT_CLOSED, lock_project
+from app.services.project_service import PROJECT_CLOSED, can_manage_project_tasks, lock_project
 from app.services.auth_service import sanitize_ip
 from app.services.task_stats import load_task_stats
 from app.services.notification_service import notify_task
@@ -105,39 +104,8 @@ def check_task_manage_permission(
             "forbidden", "Bạn không phải là thành viên của dự án này."
         )
 
-    # Chủ sở hữu dự án luôn có toàn quyền
-    if project.owner_id == user_id:
+    if can_manage_project_tasks(project, member):
         return project
-
-    role = db.query(ProjectRole).filter(ProjectRole.id == member.role_id).first()
-    if role and role.code == "owner":
-        return project
-
-    # Kiểm tra bảng phân quyền project_role_permissions
-    has_explicit_perm = (
-        db.query(ProjectRolePermission)
-        .join(Permission, Permission.id == ProjectRolePermission.permission_id)
-        .filter(
-            ProjectRolePermission.role_id == member.role_id,
-            Permission.code == "task.manage",
-        )
-        .first()
-        is not None
-    )
-    if has_explicit_perm:
-        return project
-
-    # Nếu role này chưa được cấu hình dòng nào trong project_role_permissions
-    # thì áp dụng ma trận quyền mặc định (owner, manager, member có quyền; viewer không có quyền)
-    any_perm_configured = (
-        db.query(ProjectRolePermission)
-        .filter(ProjectRolePermission.role_id == member.role_id)
-        .first()
-        is not None
-    )
-    if not any_perm_configured and role and role.code in ("owner", "manager", "member"):
-        return project
-
     raise TaskServiceError(
         "forbidden",
         "Bạn không có quyền quản lý công việc (task.manage) trong dự án này.",
@@ -172,16 +140,15 @@ def get_project_board(
     if not project:
         raise TaskServiceError("not_found", "Không tìm thấy dự án.")
 
-    is_member = (
+    member = (
         db.query(ProjectMember)
         .filter(
             ProjectMember.project_id == project_id,
             ProjectMember.user_id == current_user.id,
         )
         .first()
-        is not None
     )
-    if not is_member and project.owner_id != current_user.id:
+    if member is None and project.owner_id != current_user.id:
         raise TaskServiceError(
             "forbidden", "Bạn không phải là thành viên của dự án này."
         )
@@ -260,6 +227,8 @@ def get_project_board(
             id=str(project.id),
             isOwner=project.owner_id == current_user.id,
             isArchived=project.is_archived,
+            canManageTasks=can_manage_project_tasks(project, member),
+            timezone=project.timezone,
             key=project.key.upper(),
             name=project.name,
             description=project.description,

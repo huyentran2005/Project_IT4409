@@ -77,6 +77,12 @@ Sau lần chạy đầu tiên hoặc sau khi xóa volume database, khởi tạo 
 docker compose exec -T db sh -lc 'until pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /database/schema.sql'
 ```
 
+Với database đã khởi tạo, chạy migration dưới đây trước khi cập nhật backend để áp dụng quy tắc mã dự án theo người tạo.
+
+```powershell
+docker compose exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /database/migrations/project_owner_key.sql'
+```
+
 Nếu service không khởi động, xem log bằng:
 
 ```bash
