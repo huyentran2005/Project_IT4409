@@ -8,7 +8,8 @@ import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
 import { FormDialog } from '../ui/FormDialog'
 
-const baseLocations = ['Google Meet', 'Microsoft Teams', 'Phòng họp A', 'Phòng họp B']
+const roomLocation = 'Phòng họp'
+const locations = ['Google Meet', 'Microsoft Teams', roomLocation]
 
 function timeInputValue(minutes: number): string {
   const hours = String(Math.floor(minutes / 60)).padStart(2, '0')
@@ -37,7 +38,6 @@ export function CreateMeetingModal({ project, editing, onClose, onCreate, onCanc
   const [meeting, setMeeting] = useState<MeetingDraft>(() => editing
     ? { title: editing.title, date: editing.date, startTime: editing.startTime, endTime: editing.endTime, location: editing.location, meetingUrl: editing.meetingUrl, description: editing.description }
     : { ...defaultMeetingSchedule(timeZone), title: '', location: 'Google Meet', meetingUrl: '', description: '' })
-  const locations = baseLocations.includes(meeting.location) ? baseLocations : [meeting.location, ...baseLocations]
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [confirmingCancel, setConfirmingCancel] = useState(false)
@@ -85,7 +85,7 @@ export function CreateMeetingModal({ project, editing, onClose, onCreate, onCanc
       <form className="create-modal meeting-modal" onSubmit={submit}>
         <div className="create-modal__header"><div><span>{project.name.toUpperCase()}</span><h2>{isEditing ? t("Chỉnh sửa cuộc họp") : t("Tạo meeting mới")}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div>
         <label>{t("Tiêu đề")}<input data-dialog-autofocus required value={meeting.title} onChange={(event) => update('title', event.target.value)} placeholder={t("Ví dụ: Sprint planning tuần 4")} /></label>
-        <div className="create-modal__fields"><label>{t("Ngày họp")}<input type="date" required value={meeting.date} onChange={(event) => update('date', event.target.value)} /></label><label>{t("Địa điểm")}<SelectDropdown value={meeting.location} onChange={(value) => update('location', value)} ariaLabel={t("Địa điểm")} options={locations.map((value) => ({ value, label: t(value) }))} /></label></div>
+        <div className="create-modal__fields"><label>{t("Ngày họp")}<input type="date" required value={meeting.date} onChange={(event) => update('date', event.target.value)} /></label><label>{t("Địa điểm")}<SelectDropdown value={meeting.location} onChange={(value) => update('location', value)} ariaLabel={t("Địa điểm")} placeholder={t(meeting.location)} options={locations.map((value) => ({ value, label: t(value) }))} /></label></div>
         <div className="create-modal__fields">
           <label>{t("Bắt đầu")}<input type="time" required value={meeting.startTime} onChange={(event) => update('startTime', event.target.value)} /></label>
           <div>
@@ -93,8 +93,17 @@ export function CreateMeetingModal({ project, editing, onClose, onCreate, onCanc
             {showTimeError && <p id={timeErrorId} className="auth-error meeting-time-error" role="alert">{t("Giờ kết thúc phải sau giờ bắt đầu.")}</p>}
           </div>
         </div>
-        <p className="meeting-time-zone">{t("Múi giờ dự án {0}", timeZone)}</p>
-        <label className="meeting-description">Link tham gia<input type="url" required value={meeting.meetingUrl} onChange={(event) => update('meetingUrl', event.target.value)} placeholder="https://meet.google.com/abc-defg-hij" /></label>
+        <label className="meeting-description">
+          {t("Địa điểm hoặc Link")}
+          <input
+            type={meeting.location === roomLocation ? 'text' : 'url'}
+            required
+            maxLength={2000}
+            value={meeting.meetingUrl}
+            onChange={(event) => update('meetingUrl', event.target.value)}
+            placeholder={meeting.location === roomLocation ? t("Ví dụ: Tầng 3, tòa nhà A") : 'https://meet.google.com/abc-defg-hij'}
+          />
+        </label>
         <label className="meeting-description">{t("Nội dung")}<textarea value={meeting.description} onChange={(event) => update('description', event.target.value)} placeholder={t("Mục tiêu và nội dung chính của cuộc họp")} /></label>
         <div className="meeting-attendees"><span>{t("Người tham gia")}</span><div>{project.members.map((member) => <Avatar user={member} size={30} key={member.id} />)}<small>{project.members.length} {t("thành viên")}</small></div></div>
         {error && <p className="auth-error" role="alert">{error}</p>}

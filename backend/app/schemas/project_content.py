@@ -3,6 +3,14 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
+def validate_meeting_destination(location: str, destination: str) -> None:
+    if location == "Phòng họp":
+        return
+    parsed = urlparse(destination)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Link tham gia phải bắt đầu bằng http:// hoặc https://")
+
+
 class MeetingCreate(BaseModel):
     """Khớp MeetingDraft ở frontend (types/meeting.ts)."""
 
@@ -14,21 +22,12 @@ class MeetingCreate(BaseModel):
     meetingUrl: str = Field(min_length=1, max_length=2000)
     description: str | None = Field(default=None, max_length=5000)
 
-    @field_validator("title", "location")
+    @field_validator("title", "location", "meetingUrl")
     @classmethod
     def _not_blank(cls, v: str) -> str:
         v = v.strip()
         if not v:
             raise ValueError("Không được để trống")
-        return v
-
-    @field_validator("meetingUrl")
-    @classmethod
-    def _http_url(cls, v: str) -> str:
-        v = v.strip()
-        parsed = urlparse(v)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError("Link tham gia phải bắt đầu bằng http:// hoặc https://")
         return v
 
     @field_validator("description")
@@ -41,6 +40,7 @@ class MeetingCreate(BaseModel):
     def _end_after_start(self):
         if self.endTime <= self.startTime:
             raise ValueError("Giờ kết thúc phải sau giờ bắt đầu")
+        validate_meeting_destination(self.location, self.meetingUrl)
         return self
 
 
@@ -62,7 +62,7 @@ class MeetingUpdate(BaseModel):
             raise ValueError("Không được gửi null; bỏ trường này để giữ giá trị hiện tại")
         return value
 
-    @field_validator("title", "location")
+    @field_validator("title", "location", "meetingUrl")
     @classmethod
     def _not_blank(cls, v: str | None) -> str | None:
         if v is None:
@@ -70,17 +70,6 @@ class MeetingUpdate(BaseModel):
         v = v.strip()
         if not v:
             raise ValueError("Không được để trống")
-        return v
-
-    @field_validator("meetingUrl")
-    @classmethod
-    def _http_url(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip()
-        parsed = urlparse(v)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError("Link tham gia phải bắt đầu bằng http:// hoặc https://")
         return v
 
     @field_validator("description")

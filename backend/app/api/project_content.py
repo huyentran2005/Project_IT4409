@@ -29,7 +29,7 @@ from app.models.project_content import Meeting, MeetingAttendee, ProjectDocument
 from app.models.project_member import ProjectMember
 from app.models.task import ActivityLog
 from app.models.user import User
-from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut, MeetingUpdate
+from app.schemas.project_content import DocumentOut, MeetingCreate, MeetingOut, MeetingUpdate, validate_meeting_destination
 from app.services import storage
 from app.services.notification_service import notify_meeting
 from app.services.realtime import commit_events, project_change
@@ -169,6 +169,11 @@ def compute_meeting_update(current: MeetingOut, body: MeetingUpdate) -> tuple[di
         merged[field] = value.isoformat() if field == "date" else value.strftime("%H:%M") if field in ("startTime", "endTime") else value
     if merged["endTime"] <= merged["startTime"]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Giờ kết thúc phải sau giờ bắt đầu")
+    if "location" in sent or "meetingUrl" in sent:
+        try:
+            validate_meeting_destination(merged["location"], merged["meetingUrl"])
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
     changes = {
         MEETING_CHANGE_FIELDS[f]: {"old": getattr(current, f) or None, "new": merged[f] or None}
         for f in MEETING_CHANGE_FIELDS if f in sent and merged[f] != getattr(current, f)
@@ -189,7 +194,8 @@ def describe_meeting_notification(changes: dict, merged: dict) -> str | None:
         day = dt_date.fromisoformat(merged["date"]).strftime("%d/%m/%Y")
         parts.append(f"đã đổi lịch meeting {title} → {merged['startTime']}–{merged['endTime']}, {day}")
     if "meetingUrl" in changes:
-        parts.append(f"đã đổi link tham gia meeting {title}")
+        destination = "địa điểm hoặc link" if merged["location"] == "Phòng họp" else "link tham gia"
+        parts.append(f"đã đổi {destination} meeting {title}")
     if "location" in changes:
         parts.append(f"đã đổi địa điểm meeting {title} → {merged['location']}")
     if not parts:

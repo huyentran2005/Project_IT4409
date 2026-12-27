@@ -9,7 +9,6 @@ import { FormDialog } from '../ui/FormDialog'
 const projectColors = ['#5b5ce2', '#2563eb', '#0f9f8f', '#d97706', '#dc4c64', '#8b5cf6']
 
 function suggestProjectKey(name: string): string {
-  if (!name.trim()) return ''
   const words = normalizeText(name).match(/[a-z0-9]+/g) ?? []
   const initials = words.length > 1 ? words.map((word) => word[0]).join('') : words[0]
   return (initials || 'PRJ').slice(0, 8).toUpperCase()

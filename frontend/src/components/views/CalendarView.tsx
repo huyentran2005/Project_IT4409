@@ -5,6 +5,15 @@ import type { Meeting } from '../../types/meeting'
 import { Icon } from '../ui/Icon'
 import { DEFAULT_PROJECT_TIME_ZONE, localDateKey, projectDateTime } from '../../utils/date'
 
+function meetingLink(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
 interface CalendarViewProps {
   tasks: Task[]
   meetings: Meeting[]
@@ -73,12 +82,19 @@ export function CalendarView({ tasks, meetings, timeZone, focusedDate, focusedMe
             <div key={index} ref={focused ? focusedDay : undefined} className={`calendar-day${day && isToday(day) ? ' calendar-day--today' : ''}${focused ? ' calendar-day--focused' : ''}`}>
               {day && <>
                 <time dateTime={date}>{day}</time>
-                {meetingsForDay(day).map((meeting) => <div className="calendar-meeting-row" key={meeting.id}>
-                  <a className={`calendar-meeting${meeting.id === focusedMeetingId ? ' calendar-meeting--focused' : ''}`} href={meeting.meetingUrl} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}>
-                    <Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}
-                  </a>
-                  {onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}
-                </div>)}
+                {meetingsForDay(day).map((meeting) => {
+                  const href = meetingLink(meeting.meetingUrl)
+                  const className = `calendar-meeting${meeting.id === focusedMeetingId ? ' calendar-meeting--focused' : ''}`
+                  const content = <><Icon name="video" size={11} /><span>{meeting.startTime}</span>{meeting.title}</>
+                  return (
+                    <div className="calendar-meeting-row" key={meeting.id}>
+                      {href
+                        ? <a className={className} href={href} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}>{content}</a>
+                        : <div className={className} title={meeting.meetingUrl}>{content} · {meeting.meetingUrl}</div>}
+                      {onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}
+                    </div>
+                  )
+                })}
                 {tasksForDay(day).slice(0, 3).map((task) => <button className={`calendar-task calendar-task--${task.status}`} onClick={() => onOpenTask(task)} key={task.id}><span>{task.key}</span>{task.title}</button>)}
               </>}
             </div>

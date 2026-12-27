@@ -17,7 +17,6 @@
 .form-dialog.modal-layer[open] { display: flex; }
 .form-dialog::backdrop { background: rgba(13, 17, 29, .35); backdrop-filter: blur(2px); }
 .meeting-time-error { margin: 6px 0 0; }
-.meeting-time-zone { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .drawer-actions { display: flex; align-items: center; gap: 5px; }
 .drawer-menu { position: relative; }
 .drawer-menu .task-card__menu { top: calc(100% + 7px); }

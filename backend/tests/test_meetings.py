@@ -107,6 +107,24 @@ class MeetingTests(TaskApiFixture):
         self.assertEqual(self.meeting.title, "Planning")
         self.assertEqual(self.meeting_logs(), [])
 
+    def test_room_address_can_be_created_and_updated(self):
+        response = self.client.post(f"/api/projects/{self.project.id}/meetings", headers=self.headers, json={
+            "title": "Demo", "date": "2026-12-13", "startTime": "09:00", "endTime": "10:00",
+            "location": "Phòng họp", "meetingUrl": " Tầng 3, tòa nhà A ",
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["meetingUrl"], "Tầng 3, tòa nhà A")
+        url = response.request.url.path + "/" + response.json()["id"]
+        response = self.client.patch(url, headers=self.headers, json={"meetingUrl": "Tầng 4"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["meetingUrl"], "Tầng 4")
+        response = self.client.patch(url, headers=self.headers, json={"location": "Google Meet"})
+        self.assertEqual(response.status_code, 422, response.text)
+        response = self.client.patch(url, headers=self.headers, json={
+            "location": "Google Meet", "meetingUrl": "https://meet.example.com/demo",
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+
     def test_patch_omitted_and_null_description_preserve_values_empty_clears(self):
         response = self.client.patch(self.url, headers=self.headers, json={"description": None})
         self.assertEqual(response.status_code, 200, response.text)
