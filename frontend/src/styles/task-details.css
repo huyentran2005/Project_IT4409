@@ -75,6 +75,7 @@
 .checklist-progress { margin-top: 14px; }
 .project-description-field { margin-top: 17px; display: block; }
 .create-project-modal textarea { width: 100%; min-height: 82px; margin-top: 7px; padding: 10px 12px; resize: vertical; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); color: var(--text); font: inherit; }
+.create-project-key-suggestion { padding: 0; background: transparent; color: inherit; text-decoration: underline; font-weight: 700; }
 .project-color-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
 .project-color-picker legend { margin-bottom: 9px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .project-color-picker>div { display: flex; align-items: center; gap: 7px; }

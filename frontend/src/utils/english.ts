@@ -664,4 +664,6 @@ export const english: Record<string, string> = {
   "Chỉnh sửa cuộc họp": "Edit meeting",
   "Múi giờ dự án {0}": "Project time zone {0}",
   "Giờ kết thúc phải sau giờ bắt đầu.": "End time must be after the start time.",
+  "Bạn đã dùng mã {0}.": "You already use the code {0}.",
+  "Dùng mã {0}": "Use {0}",
 }
