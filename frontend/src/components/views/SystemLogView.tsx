@@ -1,4 +1,5 @@
 import { getLocale, t } from '../../utils/i18n'
+import { activityDescription, activityValue } from '../../utils/activityText'
 import { useEffect, useMemo, useState } from 'react'
 import type { ActivityLog } from '../../types/project'
 import { projectApi } from '../../services/projectApi'
@@ -73,17 +74,17 @@ export function SystemLogView({ projectId }: { projectId: string }) {
             <span className={`log-action log-action--${log.action}`}><Icon name={log.action === 'created' || log.action === 'logged_time' ? 'plus' : log.action === 'meeting_created' ? 'video' : 'check'} size={17} /></span>
             <span className="log-avatar">{log.actorInitials}</span>
             <div className="log-entry-content">
-              <p><strong>{log.actor}</strong> {log.description}</p>
+              <p><strong>{log.actor}</strong> {activityDescription(log)}</p>
               <small>{relativeTime(log.createdAt)} · {log.changeCount} {t("trường được ghi nhận")}</small>
               {!!log.changeDetails?.length && <dl className="log-changes">
                 {log.changeDetails.map((change) => <div className="log-change" key={change.field}>
-                  <dt>{change.label}</dt>
+                  <dt>{t(change.label)}</dt>
                   <dd>
                     {change.hasPreviousValue ? <>
-                      <div className="log-change-value"><span className="log-change-caption">{t("Trước")}</span><span>{change.oldValue ?? t("Chưa có")}</span></div>
+                      <div className="log-change-value"><span className="log-change-caption">{getLocale() === 'en-US' ? 'Before' : 'Trước'}</span><span>{activityValue(change.field, change.oldValue)}</span></div>
                       <span className="log-change-arrow" aria-label={t("thay đổi thành")}>→</span>
-                      <div className="log-change-value"><span className="log-change-caption">Sau</span><span>{change.newValue ?? t("Chưa có")}</span></div>
-                    </> : <div className="log-change-value"><span>{change.newValue ?? t("Chưa có")}</span></div>}
+                      <div className="log-change-value"><span className="log-change-caption">{getLocale() === 'en-US' ? 'After' : 'Sau'}</span><span>{activityValue(change.field, change.newValue)}</span></div>
+                    </> : <div className="log-change-value"><span>{activityValue(change.field, change.newValue)}</span></div>}
                   </dd>
                 </div>)}
               </dl>}

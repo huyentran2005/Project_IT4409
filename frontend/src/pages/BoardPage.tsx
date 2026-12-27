@@ -116,7 +116,7 @@ export function BoardPage({ board, projectLocation, onViewChange, onArchive, col
     await meetingApi.cancel(board.project.id, editingMeeting.id)
     setMeetings((current) => current.filter((item) => item.id !== editingMeeting.id))
     setLocalMeetingVersion((version) => version + 1)
-    setMeetingNotice(`Đã hủy meeting “${editingMeeting.title}”`)
+    setMeetingNotice(t("Đã hủy meeting “{0}”", editingMeeting.title))
   }
   return (
     <main className="page">

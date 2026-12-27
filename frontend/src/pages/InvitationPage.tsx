@@ -121,17 +121,13 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
             <span className="invitation-account__icon"><Icon name="mail" size={26} /></span>
             <p className="invitation-card__eyebrow">{t("Lời mời tham gia dự án")}</p>
             <h1>{t('Tham gia cùng nhóm của bạn')}</h1>
-            <p className="invitation-card__intro">{t(registrationRequired
-              ? ''
-              : registrationRequired === false
-                ? 'Đăng nhập bằng email nhận lời mời để tiếp tục.'
-                : '')}</p>
+            {registrationRequired === false && <p className="invitation-card__intro">{t("Đăng nhập bằng email nhận lời mời để tiếp tục.")}</p>}
             {currentEmail && <div className="invitation-account__current">
               <span className="invitation-account__user"><Icon name="user" size={19} /></span>
               <span><small>{t('Tài khoản hiện tại')}</small><strong>{currentEmail}</strong></span>
             </div>}
             {authenticated && result.message && <p className="invitation-account__notice" role="status">
-              {t('')}
+              {t(result.message)}
             </p>}
           </div>
         ) : invitation ? (
@@ -165,8 +161,8 @@ export function InvitationPage({ token, authenticated, onChooseAuth }: Invitatio
           </>
         )}
 
-        {result?.kind !== 'account' && result?.message && <div className={`invitation-result invitation-result--${result.kind === 'success' ? 'success' : 'error'}`}>{result.message}</div>}
-        {accountError && <div className="invitation-result invitation-result--error" role="alert">{accountError}</div>}
+        {result?.kind !== 'account' && result?.message && <div className={`invitation-result invitation-result--${result.kind === 'success' ? 'success' : 'error'}`}>{t(result.message)}</div>}
+        {accountError && <div className="invitation-result invitation-result--error" role="alert">{t(accountError)}</div>}
 
         {!loading && result?.kind === 'account' ? (
           <div className={`invitation-actions${registrationRequired === null ? '' : ' invitation-actions--single'}`}>

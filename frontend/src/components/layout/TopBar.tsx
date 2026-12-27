@@ -95,7 +95,7 @@ export function TopBar({ notificationVersion, projectName, showProjectActions = 
   return (
     <header className="topbar">
       <button className="icon-button menu-button" onClick={onMenu} aria-label={t("Mở menu")}><Icon name="list" /></button>
-      <div className="topbar__crumb">{showProjectActions && <>{onOpenProjects ? <button type="button" className="topbar__crumb-link" onClick={onOpenProjects} title="Quay lại danh sách tất cả dự án">Dự án</button> : <span>Dự án</span>}<Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
+      <div className="topbar__crumb">{showProjectActions && <>{onOpenProjects ? <button type="button" className="topbar__crumb-link" onClick={onOpenProjects} title={t("Quay lại danh sách tất cả dự án")}>{t("Dự án")}</button> : <span>{t("Dự án")}</span>}<Icon name="chevron" size={13} /><strong>{projectName}</strong></>}</div>
       <div className="global-search-wrap" onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
       }}>

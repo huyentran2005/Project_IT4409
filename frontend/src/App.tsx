@@ -294,7 +294,7 @@ function App() {
     try {
       await endSession()
     } catch {
-      alert('Chưa thu hồi được phiên trên máy chủ. Vui lòng thử đăng xuất lại.')
+      alert(t("Chưa thu hồi được phiên trên máy chủ. Vui lòng thử đăng xuất lại."))
     }
   }
 
@@ -439,7 +439,7 @@ function App() {
     setDeletingTask(null)
   }
 
-  if (restoringSession) return <div className="loading-state">Đang khôi phục phiên đăng nhập...</div>
+  if (restoringSession) return <div className="loading-state">{t("Đang khôi phục phiên đăng nhập...")}</div>
   if (!resetToken && invitationToken && (authenticated || !invitationAuthMode)) return (
     <InvitationPage key={`${invitationToken}:${authenticated}`} token={invitationToken}
       authenticated={authenticated} onChooseAuth={chooseInvitationAuth} />

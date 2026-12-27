@@ -106,9 +106,24 @@ export function CreateMeetingModal({ project, editing, onClose, onCreate, onCanc
         </label>
         <label className="meeting-description">{t("Nội dung")}<textarea value={meeting.description} onChange={(event) => update('description', event.target.value)} placeholder={t("Mục tiêu và nội dung chính của cuộc họp")} /></label>
         <div className="meeting-attendees"><span>{t("Người tham gia")}</span><div>{project.members.map((member) => <Avatar user={member} size={30} key={member.id} />)}<small>{project.members.length} {t("thành viên")}</small></div></div>
-        {error && <p className="auth-error" role="alert">{error}</p>}
-        {isEditing && onCancelMeeting && confirmingCancel && <div className="meeting-cancel-confirm" role="alertdialog"><p>Hủy meeting này? Meeting sẽ biến khỏi lịch và thành viên tham dự nhận thông báo.</p><div><button type="button" className="secondary-button" disabled={submitting} onClick={() => setConfirmingCancel(false)}>Giữ lại</button><button type="button" className="danger-button" disabled={submitting} onClick={() => void cancelMeeting()}>{submitting ? 'Đang hủy...' : 'Xác nhận hủy meeting'}</button></div></div>}
-        <div className="create-modal__actions">{isEditing && onCancelMeeting && !confirmingCancel && <button type="button" className="danger-button meeting-cancel-button" onClick={() => setConfirmingCancel(true)}><Icon name="trash" size={15} />Hủy meeting</button>}<button type="button" className="secondary-button" onClick={onClose}>{isEditing ? 'Đóng' : 'Hủy'}</button><button className="primary-button" type="submit" disabled={submitting}><Icon name="video" size={16} />{submitting ? (isEditing ? 'Đang lưu...' : 'Đang tạo...') : (isEditing ? 'Lưu thay đổi' : 'Tạo meeting')}</button></div>
+        {error && <p className="auth-error" role="alert">{t(error)}</p>}
+        {isEditing && onCancelMeeting && confirmingCancel && (
+          <div className="meeting-cancel-confirm" role="alertdialog">
+            <p>{t("Hủy meeting này? Meeting sẽ biến khỏi lịch và thành viên tham dự nhận thông báo.")}</p>
+            <div>
+              <button type="button" className="secondary-button" disabled={submitting} onClick={() => setConfirmingCancel(false)}>{t("Giữ lại")}</button>
+              <button type="button" className="danger-button" disabled={submitting} onClick={() => void cancelMeeting()}>{submitting ? t("Đang hủy...") : t("Xác nhận hủy meeting")}</button>
+            </div>
+          </div>
+        )}
+        <div className="create-modal__actions">
+          {isEditing && onCancelMeeting && !confirmingCancel && <button type="button" className="danger-button meeting-cancel-button" onClick={() => setConfirmingCancel(true)}><Icon name="trash" size={15} />{t("Hủy meeting")}</button>}
+          <button type="button" className="secondary-button" onClick={onClose}>{isEditing ? t("Đóng") : t("Hủy")}</button>
+          <button className="primary-button" type="submit" disabled={submitting}>
+            <Icon name="video" size={16} />
+            {submitting ? (isEditing ? t("Đang lưu...") : t("Đang tạo...")) : (isEditing ? t("Lưu thay đổi") : t("Tạo meeting"))}
+          </button>
+        </div>
       </form>
     </FormDialog>
   )

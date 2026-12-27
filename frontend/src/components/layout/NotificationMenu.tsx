@@ -1,4 +1,5 @@
 import { getLocale, t } from '../../utils/i18n'
+import { notificationTitle } from '../../utils/activityText'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notificationApi, type AppNotification, type NotificationPage } from '../../services/notificationApi'
 import { Icon } from '../ui/Icon'
@@ -131,7 +132,7 @@ export function NotificationMenu({ version, onOpenTask }: { version: number; onO
           {current.items.map((item) => <button key={item.id} className={`notification-item${item.readAt ? '' : ' unread'}`} disabled={busy} onClick={() => void act(item)}>
             <i aria-hidden="true" />
             <span>
-              <strong>{item.title}</strong>
+              <strong>{notificationTitle(item)}</strong>
               <span className="notification-task">{[item.taskKey, item.taskTitle].filter(Boolean).join(' · ')}</span>
               <small>
                 {item.projectName} · {new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}

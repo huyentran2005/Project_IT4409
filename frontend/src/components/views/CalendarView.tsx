@@ -89,9 +89,9 @@ export function CalendarView({ tasks, meetings, timeZone, focusedDate, focusedMe
                   return (
                     <div className="calendar-meeting-row" key={meeting.id}>
                       {href
-                        ? <a className={className} href={href} target="_blank" rel="noreferrer" title={`Mở ${meeting.location}`}>{content}</a>
+                        ? <a className={className} href={href} target="_blank" rel="noreferrer" title={t("Mở {0}", t(meeting.location))}>{content}</a>
                         : <div className={className} title={meeting.meetingUrl}>{content} · {meeting.meetingUrl}</div>}
-                      {onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={`Sửa meeting ${meeting.title}`} title="Sửa meeting"><Icon name="edit" size={11} /></button>}
+                      {onEditMeeting && <button type="button" className="calendar-meeting-edit" onClick={() => onEditMeeting(meeting)} aria-label={t("Sửa meeting {0}", meeting.title)} title={t("Sửa meeting")}><Icon name="edit" size={11} /></button>}
                     </div>
                   )
                 })}

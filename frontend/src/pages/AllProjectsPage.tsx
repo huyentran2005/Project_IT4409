@@ -4,7 +4,7 @@ import { Icon } from '../components/ui/Icon'
 import { ProjectArchiveButton } from '../components/projects/ProjectArchiveButton'
 import { SelectDropdown } from '../components/ui/SelectDropdown'
 import { sortByRecentAccess } from '../utils/recentProjects'
-import { t } from '../utils/i18n'
+import { getLocale, t } from '../utils/i18n'
 
 type ProjectStage = 'backlog' | 'development' | 'done' | 'archived'
 type StatusFilter = 'all' | ProjectStage
@@ -34,7 +34,7 @@ interface ProjectCardData {
 const formatDate = (value: string) => {
   const date = new Date(`${value.slice(0, 10)}T00:00:00`)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'numeric', year: 'numeric' }).format(date)
+  return new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'numeric', year: 'numeric' }).format(date)
 }
 
 function getProjectInitials(name: string, key: string): string {
@@ -141,7 +141,7 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedPr
           value={statusFilter}
           onChange={(value) => setStatusFilter(value as StatusFilter)}
           ariaLabel={t("Trạng thái dự án")}
-          options={statusOptions}
+          options={statusOptions.map(({ value, label }) => ({ value, label: t(label) }))}
         />
         {hasFilters && (
           <button
@@ -175,7 +175,7 @@ export function AllProjectsPage({ projects, allTasks, recentProjectIds, pinnedPr
       ) : (
         <div className="project-groups">
           {groups.map((group) => (
-            <section className="project-group" key={group.stage} aria-label={group.title}>
+            <section className="project-group" key={group.stage} aria-label={t(group.title)}>
               <header className="project-group__header">
                 <h2>{t(group.title)}</h2>
                 <span className="project-group__count">{group.items.length}</span>
