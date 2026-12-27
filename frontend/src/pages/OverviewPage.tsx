@@ -91,7 +91,7 @@ export function OverviewPage({ board, projects, recentProjectIds, allTasks, time
       <section className="dashboard-panel project-status-panel">
         <header><h2>{t("Công việc theo trạng thái (Tất cả dự án)")}</h2><button onClick={() => board.project.id ? onOpenProject(board.project.id) : onOpenAllProjects()}>{t("Xem dự án")}</button></header>
         <div className="project-progress"><span style={{ width: `${overallProgress}%` }} /></div>
-        <div className="status-summary">{statusCards.map((status) => <article key={status.id}><i style={{ background: `${status.accent}18`, color: status.accent }}><Icon name={status.id === 'done' ? 'check' : status.id === 'in-progress' ? 'chart' : 'folder'} size={18} /></i><div><span>{status.title}</span><strong>{status.count}</strong></div></article>)}</div>
+        <div className="status-summary">{statusCards.map((status) => <article key={status.id}><i style={{ background: `${status.accent}18`, color: status.accent }}><Icon name={status.id === 'done' ? 'check' : status.id === 'in-progress' ? 'chart' : 'folder'} size={18} /></i><div><span>{t(status.title)}</span><strong>{status.count}</strong></div></article>)}</div>
       </section>
 
       <section className="dashboard-columns">

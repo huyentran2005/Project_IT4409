@@ -37,7 +37,8 @@ export function CreateProjectModal({ projects, onClose, onCreate }: CreateProjec
   const [color, setColor] = useState(projectColors[0])
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const key = manualKey ?? suggestProjectKey(name)
+  const suggestedKey = suggestProjectKey(name)
+  const key = manualKey ?? suggestedKey
   const taken = new Set([...projects.filter((project) => project.isOwner).map((project) => project.key.toUpperCase()), ...conflictingKeys])
   const conflict = taken.has(key)
   const alternative = conflict ? availableProjectKey(key, taken) : null
@@ -65,12 +66,33 @@ export function CreateProjectModal({ projects, onClose, onCreate }: CreateProjec
     <FormDialog label={t("Tạo dự án")} onClose={onClose}>
       <form className="create-modal create-project-modal" onSubmit={submit}>
         <div className="create-modal__header"><div><span>{t("DỰ ÁN MỚI")}</span><h2>{t("Tạo dự án")}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div>
-        <label>{t("Tên dự án")}<input data-dialog-autofocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t("Ví dụ: Website thương mại điện tử")} /></label>
+        <label>
+          {t("Tên dự án")}
+          <input
+            data-dialog-autofocus
+            required
+            value={name}
+            onInput={(event) => setName(event.currentTarget.value)}
+            onCompositionEnd={(event) => setName(event.currentTarget.value)}
+            placeholder={t("Ví dụ: Website thương mại điện tử")}
+          />
+        </label>
         <label className="project-description-field">{t("Mô tả")}<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t("Mục tiêu và phạm vi của dự án")} /></label>
         <div className="create-modal__fields">
           <div>
             <label htmlFor="create-project-key">{t("Mã dự án")}</label>
-            <input id="create-project-key" required pattern="[A-Z0-9]{1,8}" maxLength={8} value={key} onChange={(event) => setManualKey(event.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())} placeholder="VD: WEB" aria-invalid={conflict} aria-describedby={conflict ? 'create-project-key-error' : undefined} />
+            <input
+              id="create-project-key"
+              required
+              pattern="[A-Z0-9]{1,8}"
+              maxLength={8}
+              value={key}
+              onChange={(event) => setManualKey(event.currentTarget.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
+              onBlur={() => { if (manualKey === '') setManualKey(null) }}
+              placeholder={suggestedKey}
+              aria-invalid={conflict}
+              aria-describedby={conflict ? 'create-project-key-error' : undefined}
+            />
             {alternative && <p id="create-project-key-error" className="auth-error" role="alert">{t("Bạn đã dùng mã {0}.", key)} <button type="button" className="create-project-key-suggestion" onClick={() => setManualKey(alternative)}>{t("Dùng mã {0}", alternative)}</button></p>}
           </div>
           <fieldset className="project-color-picker"><legend>{t("Màu dự án")}</legend><div>{projectColors.map((item) => <button type="button" className={color === item ? 'selected' : ''} style={{ background: item }} onClick={() => setColor(item)} aria-label={t("Chọn màu {0}", item)} key={item}>{color === item ? '✓' : ''}</button>)}</div></fieldset>

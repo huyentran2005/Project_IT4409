@@ -11,15 +11,15 @@ type StatusFilter = 'all' | ProjectStage
 
 const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'Mọi trạng thái' },
-  { value: 'backlog', label: 'Backlog' },
+  { value: 'backlog', label: 'Chờ thực hiện' },
   { value: 'development', label: 'Đang chạy' },
   { value: 'done', label: 'Hoàn thành' },
   { value: 'archived', label: 'Đã đóng' },
 ]
 
 const groupMeta: { stage: ProjectStage; title: string; badge: string; icon: string }[] = [
-  { stage: 'backlog', title: 'Backlog', badge: 'Backlog', icon: 'inbox' },
-  { stage: 'development', title: 'Development', badge: 'Đang chạy', icon: 'play' },
+  { stage: 'backlog', title: 'Chờ thực hiện', badge: 'Chờ thực hiện', icon: 'inbox' },
+  { stage: 'development', title: 'Đang phát triển', badge: 'Đang chạy', icon: 'play' },
   { stage: 'done', title: 'Hoàn thành', badge: 'Hoàn thành', icon: 'check' },
   { stage: 'archived', title: 'Đã đóng', badge: 'Đã đóng', icon: 'lock' },
 ]

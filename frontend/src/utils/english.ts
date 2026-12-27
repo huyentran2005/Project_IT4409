@@ -19,6 +19,8 @@ export const english: Record<string, string> = {
   "Bỏ ghim khỏi thanh bên": "Unpin from sidebar",
   "Ghim lên thanh bên": "Pin to sidebar",
   "Mọi trạng thái": "All statuses",
+  "Chờ thực hiện": "Backlog",
+  "Đang phát triển": "Development",
   "Đang chạy": "In progress",
   "Quay lại danh sách tất cả dự án": "Back to all projects",
   "Nội dung dự án": "Project content",
