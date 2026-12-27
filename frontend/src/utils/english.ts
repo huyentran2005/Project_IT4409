@@ -192,6 +192,7 @@ export const english: Record<string, string> = {
   "Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.": "Your password has been reset. Sign in with your new password.",
   "Bạn đã dùng mã {0}.": "You already use the code {0}.",
   "Dùng mã {0}": "Use {0}",
+  "Sửa bản ghi thời gian": "Edit time entry",
   "Nhập mật khẩu": "Enter your password",
   "Tạo mật khẩu": "Create a password",
   "Ẩn mật khẩu": "Hide password",

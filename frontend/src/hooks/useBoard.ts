@@ -432,6 +432,10 @@ export function useBoard(projectId: string | null, authenticated = true) {
     refreshTaskAfterMutation(taskId)
     return entry
   }
+  const editTimesheet = async (taskId: string, entryId: string, input: TimesheetInput) => {
+    await taskApi.updateTimesheet(entryId, input)
+    refreshTaskAfterMutation(taskId)
+  }
   const removeTimesheet = async (taskId: string, entryId: string) => {
     await taskApi.deleteTimesheet(entryId)
     refreshTaskAfterMutation(taskId)
@@ -476,5 +480,5 @@ export function useBoard(projectId: string | null, authenticated = true) {
 
   const refreshProject = (projectId: string) => refreshActiveBoard.current(projectId)
 
-  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, projectFailure, retryProjectLoad, refreshProject, resetBoard, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, taskDetailVersions, remoteTimesheetVersion }
+  return { board, projects, allTasks, columns: filteredColumns, query, setQuery, filter, setFilter, loading, projectFailure, retryProjectLoad, refreshProject, resetBoard, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, editTimesheet, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, taskDetailVersions, remoteTimesheetVersion }
 }

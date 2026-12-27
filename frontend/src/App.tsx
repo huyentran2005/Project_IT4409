@@ -39,7 +39,7 @@ function App() {
   const [authenticated, setAuthenticated] = useState(false)
   const [restoringSession, setRestoringSession] = useState(true)
   const [invitationAuthMode, setInvitationAuthMode] = useState<AuthMode | null>(null)
-  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, projectFailure, retryProjectLoad, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, taskDetailVersions, remoteTimesheetVersion, refreshProject, resetBoard } = useBoard(routeProjectId, authenticated)
+  const { board, projects, allTasks, columns, query, setQuery, filter, setFilter, loading, projectFailure, retryProjectLoad, createProject, setProjectArchived, moveTask, addTask, deleteTask, updateProjectMembers, logTime, editTimesheet, removeTimesheet, addComment, removeComment, updateReviewer, updateProperties, notificationVersion, connectionVersion, meetingVersion, documentVersion, memberVersion, taskDetailVersions, remoteTimesheetVersion, refreshProject, resetBoard } = useBoard(routeProjectId, authenticated)
   const [taskResult, setTaskResult] = useState<{ taskId: string; projectId: string; task?: Task; error?: string } | null>(null)
   const [taskLoadAttempt, setTaskLoadAttempt] = useState(0)
   const routeProjectAvailable = routeProjectId !== null && board.project.id === routeProjectId
@@ -390,6 +390,12 @@ function App() {
       return true
     } catch (error) { alert(error instanceof Error ? error.message : t("Không thể ghi giờ.")); return false }
   }
+  const editSelectedTime = async (entryId: string, input: TimesheetInput): Promise<boolean> => {
+    if (!selectedTask) return false
+    await editTimesheet(selectedTask.id, entryId, input)
+    setTimesheetVersion((value) => value + 1)
+    return true
+  }
   const deleteSelectedTime = async (entryId: string): Promise<boolean> => {
     if (!selectedTask) return false
     const taskId = selectedTask.id
@@ -484,7 +490,7 @@ function App() {
         {!loading && activeSection === 'Timesheet' && <TimesheetPage version={timesheetVersion} projects={projects} onAdd={() => setLoggingTime(true)} />}
         {!loading && activeSection === 'Hồ sơ' && <ProfilePage />}
       </div>
-      {selectedTask && <TaskDrawer key={selectedTask.id + taskProject?.isArchived} task={selectedTask} readOnly={taskProject?.isArchived ?? true} canManageTask={taskProject?.canManageTasks !== false} members={taskProject?.members ?? []} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={closeSelectedTask} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
+      {selectedTask && <TaskDrawer key={selectedTask.id + taskProject?.isArchived} task={selectedTask} readOnly={taskProject?.isArchived ?? true} canManageTask={taskProject?.canManageTasks !== false} members={taskProject?.members ?? []} reviewRequested={pendingTaskMove?.taskId === selectedTask.id && pendingTaskMove.status === 'review' && !selectedTask.reviewer} overdueReasonRequired={pendingTaskMove?.taskId === selectedTask.id && isTaskOverdue(selectedTask) && !selectedTask.overdueReason?.trim()} onClose={closeSelectedTask} onMove={moveSelectedTask} onReviewerChange={changeReviewer} onUpdateProperties={changeProperties} onDelete={() => { setDeletingTask(selectedTask); return Promise.resolve(true) }} onLogTime={logSelectedTime} onEditTime={editSelectedTime} onDeleteTime={deleteSelectedTime} onAddComment={commentOnSelectedTask} onDeleteComment={deleteSelectedComment} />}
       {deletingTask && <DeleteTaskModal task={deletingTask} onClose={() => setDeletingTask(null)} onConfirm={confirmDeleteTask} />}
       {creating && <CreateTaskModal projectName={board.project.name} members={board.project.members} initialStatus={creatingStatus} onClose={() => setCreating(false)} onCreate={addTask} />}
       {creatingProject && <CreateProjectModal projects={projects} onClose={() => setCreatingProject(false)} onCreate={async (input) => { const project = await createProject(input); openProject(project.id) }} />}

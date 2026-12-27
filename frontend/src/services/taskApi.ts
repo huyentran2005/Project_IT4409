@@ -56,6 +56,11 @@ export const taskApi = {
       body: JSON.stringify(payload),
     })
   },
+  updateTimesheet(entryId: string, payload: TimesheetInput) {
+    return apiRequest<TimesheetEntry>(`/api/timesheets/${entryId}`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    })
+  },
   deleteTimesheet(entryId: string) {
     return apiRequest<void>(`/api/timesheets/${entryId}`, { method: 'DELETE' })
   },

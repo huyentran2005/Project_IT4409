@@ -1,6 +1,6 @@
 import { getLocale, t } from '../../utils/i18n'
 import { useEffect, useRef, useState } from 'react'
-import { getTaskAssignees, type Task, type TaskPriority, type TaskPropertiesUpdate, type TaskStatus, type TimesheetInput, type UserSummary } from '../../types/task'
+import { getTaskAssignees, type Task, type TaskPriority, type TaskPropertiesUpdate, type TaskStatus, type TimesheetEntry, type TimesheetInput, type UserSummary } from '../../types/task'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { SelectDropdown } from '../ui/SelectDropdown'
@@ -8,6 +8,7 @@ import { ReviewerPicker } from './ReviewerPicker'
 import { AssigneePicker } from './AssigneePicker'
 import { getStoredUser } from '../../utils/session'
 import { useDrawerResize } from '../../hooks/useDrawerResize'
+import { localDateKey } from '../../utils/date'
 import { escapeRegExp, normalizeText } from '../../utils/text'
 
 const statusOptions: { id: TaskStatus; label: string }[] = [
@@ -19,6 +20,12 @@ const statusOptions: { id: TaskStatus; label: string }[] = [
 
 const formatDate = (date: string) => new Intl.DateTimeFormat(getLocale()).format(new Date(date))
 const formatTime = (date: string) => new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(date))
+function toLocalDateTime(value: string): string {
+  const date = new Date(value)
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, '0')).join(':')
+  return `${localDateKey(date)}T${time}`
+}
+
 const formatDuration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 
 interface TaskDrawerProps {
@@ -34,12 +41,13 @@ interface TaskDrawerProps {
   onUpdateProperties: (properties: TaskPropertiesUpdate) => Promise<boolean>
   onDelete: () => Promise<boolean>
   onLogTime: (input: TimesheetInput) => Promise<boolean>
+  onEditTime: (entryId: string, input: TimesheetInput) => Promise<boolean>
   onDeleteTime: (entryId: string) => Promise<boolean>
   onAddComment: (body: string, mentionIds: string[]) => Promise<boolean>
   onDeleteComment: (commentId: string) => Promise<boolean>
 }
 
-export function TaskDrawer({ readOnly, canManageTask, task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
+export function TaskDrawer({ readOnly, canManageTask, task, members, reviewRequested, overdueReasonRequired, onClose, onMove, onReviewerChange, onUpdateProperties, onDelete, onLogTime, onEditTime, onDeleteTime, onAddComment, onDeleteComment }: TaskDrawerProps) {
   const canEdit = !readOnly && canManageTask
   const currentUser = getStoredUser()
   const { width, startResize } = useDrawerResize(490)
@@ -61,6 +69,7 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
   const [activeTab, setActiveTab] = useState<'timesheet' | 'comments'>('timesheet')
   const [menuOpen, setMenuOpen] = useState(false)
   const [logging, setLogging] = useState(false)
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [note, setNote] = useState('')
@@ -157,11 +166,21 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
   }
 
   const clearTimeDraft = () => {
+    setEditingEntryId(null)
     setStartTime('')
     setEndTime('')
     setNote('')
     setOvertime(false)
     setLogging(false)
+  }
+
+  const editEntry = (entry: TimesheetEntry) => {
+    setEditingEntryId(entry.id)
+    setStartTime(toLocalDateTime(entry.startTime))
+    setEndTime(toLocalDateTime(entry.endTime))
+    setNote(entry.note)
+    setOvertime(Boolean(entry.isOvertime))
+    setLogging(true)
   }
 
   const submitTime = async (event: React.FormEvent) => {
@@ -172,7 +191,7 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
     if (!canEdit || !Number.isFinite(minutes) || minutes <= 0 || !note.trim()) return
     void runAction(async () => {
       const input = { startTime: start.toISOString(), endTime: end.toISOString(), note: note.trim(), isOvertime: overtime }
-      const saved = await onLogTime(input)
+      const saved = editingEntryId ? await onEditTime(editingEntryId, input) : await onLogTime(input)
       if (!saved) return false
       clearTimeDraft()
       return true
@@ -225,9 +244,9 @@ export function TaskDrawer({ readOnly, canManageTask, task, members, reviewReque
 
           {activeTab === 'timesheet' && <section className="timesheet-section">
             <div className="timesheet-toolbar"><div><Icon name="calendar" size={16} /><span>{t("Đã log")}</span><strong>{formatDuration(totalMinutes)}</strong></div>{canEdit && <button className="primary-button" onClick={() => { if (logging) clearTimeDraft(); else setLogging(true) }}><Icon name="plus" size={16} />{t("Ghi nhận giờ")}</button>}</div>
-            {canEdit && logging && <form className="time-log-form" onSubmit={submitTime}><label>{t("Bắt đầu")}<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>{t("Kết thúc")}<input type="datetime-local" required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">{t("Nội dung")}<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("Bạn đã làm gì?")} /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />{t("Giờ OT (ngoài giờ hành chính / cuối tuần)")}</label><button className="primary-button" type="submit" disabled={busy}>{busy ? t("Đang lưu...") : t("Lưu thời gian")}</button></form>}
+            {canEdit && logging && <form className="time-log-form" onSubmit={submitTime}><label>{t("Bắt đầu")}<input type="datetime-local" step={1} required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label><label>{t("Kết thúc")}<input type="datetime-local" step={1} required min={startTime} value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label><label className="time-note">{t("Nội dung")}<input required value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("Bạn đã làm gì?")} /></label><label className="time-overtime"><input type="checkbox" checked={overtime} onChange={(event) => setOvertime(event.target.checked)} />{t("Giờ OT (ngoài giờ hành chính / cuối tuần)")}</label><button className="primary-button" type="submit" disabled={busy}>{busy ? t("Đang lưu...") : editingEntryId ? t("Lưu thay đổi") : t("Lưu thời gian")}</button></form>}
             {actionError && <p className="auth-error" role="alert">{actionError}</p>}
-            {task.timesheets.length ? <div className="timesheet-list">{task.timesheets.map((entry) => <div className="timesheet-entry" key={entry.id}><Avatar user={entry.user} size={28} /><div><strong>{entry.note || t("Không có ghi chú")}{entry.isOvertime && <em className="ot-badge">OT</em>}</strong><span>{entry.user.name} · {formatDate(entry.startTime)}</span></div><time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}<strong>{formatDuration(entry.minutes)}</strong></time>{!readOnly && entry.user.id === currentUser.id && <button type="button" className="icon-button entry-delete" onClick={() => removeEntry(entry.id)} aria-label={t("Xóa bản ghi")} disabled={busy}><Icon name="trash" size={15} /></button>}</div>)}</div> : <div className="empty-timesheet">{t("Chưa có thời gian làm việc được ghi nhận.")}</div>}
+            {task.timesheets.length ? <div className="timesheet-list">{task.timesheets.map((entry) => <div className="timesheet-entry" key={entry.id}><Avatar user={entry.user} size={28} /><div><strong>{entry.note || t("Không có ghi chú")}{entry.isOvertime && <em className="ot-badge">OT</em>}</strong><span>{entry.user.name} · {formatDate(entry.startTime)}</span></div><time>{formatTime(entry.startTime)}–{formatTime(entry.endTime)}<strong>{formatDuration(entry.minutes)}</strong></time>{!readOnly && entry.user.id === currentUser.id && <div className="time-entry-actions">{canEdit && <button type="button" className="icon-button" onClick={() => editEntry(entry)} aria-label={t("Sửa bản ghi thời gian")} disabled={busy}><Icon name="edit" size={15} /></button>}<button type="button" className="icon-button entry-delete" onClick={() => removeEntry(entry.id)} aria-label={t("Xóa bản ghi")} disabled={busy}><Icon name="trash" size={15} /></button></div>}</div>)}</div> : <div className="empty-timesheet">{t("Chưa có thời gian làm việc được ghi nhận.")}</div>}
           </section>}
 
           {activeTab === 'comments' && <section className="comment-section">
