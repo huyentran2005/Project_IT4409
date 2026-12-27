@@ -1,5 +1,7 @@
 .account-settings {
   max-height: calc(100dvh - 30px);
+  overflow-y: auto;
+  scrollbar-width: none;
   border: 1px solid var(--border);
   color: var(--text);
 }

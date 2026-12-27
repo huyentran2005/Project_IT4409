@@ -75,7 +75,7 @@ export function CreateTaskModal({ projectName, members, initialStatus = 'backlog
   }
   return (
     <FormDialog label={t("Tạo công việc")} onClose={onClose}>
-      <form className="create-modal" onSubmit={submit}>
+      <form className="create-modal create-task-modal" onSubmit={submit}>
         <div className="create-modal__header"><div><span>{projectName.toUpperCase()}</span><h2>{t("Tạo công việc mới")}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label={t("Đóng")}><Icon name="close" /></button></div>
         <label>{t("Tiêu đề công việc")}<input data-dialog-autofocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("Ví dụ: Hoàn thiện trang đăng nhập")} /></label>
         <label className="task-description-field">{t("Mô tả")}<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t("Mục tiêu, yêu cầu và kết quả mong đợi của công việc")} /></label>
